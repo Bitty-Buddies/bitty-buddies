@@ -313,6 +313,26 @@
     foot.append(more, rm); d.append(foot);
   }
 
+  function renderAdvent() {
+    const a = C().advent;
+    $('tab-advent').hidden = !a;
+    if (!a) return;
+    const opened = a.doors.filter(d => d.open).length;
+    $('advent-count').textContent = a.today && a.doors.some(d => d.day === a.today && d.open) ? 'New' : '';
+    $('advent-title').textContent = `${a.name} advent calendar`;
+    $('advent-intro').textContent = opened ? `${opened} of ${a.doors.length} doors open. A new buddy or build every day until Christmas.` : `The first door opens on 1 December. A new buddy or build every day until Christmas.`;
+    const box = $('doors'); box.textContent = '';
+    for (const d of a.doors) {
+      const el = document.createElement('div');
+      el.className = 'door' + (d.open ? '' : ' shut') + (d.day === a.today ? ' today' : '');
+      if (!d.open) { el.append(Object.assign(document.createElement('div'), { className: 'num', textContent: String(d.day) }), Object.assign(document.createElement('span'), { textContent: `Opens ${d.day} Dec` })); box.append(el); continue; }
+      el.append(Object.assign(document.createElement('div'), { className: 'num', textContent: d.day === a.today ? `${d.day} · Today` : String(d.day) }));
+      el.append(sprite(d.id, null, true), Object.assign(document.createElement('b'), { textContent: d.nick || d.name }), Object.assign(document.createElement('span'), { textContent: d.blurb }));
+      const go = Object.assign(document.createElement('button'), { className: 'btn go', type: 'button', textContent: d.kind === 'build' ? 'Build' : 'Spawn' });
+      go.onclick = () => { window.shop.spawn(d.id); toast(`${d.nick || d.name} is on your desktop.`); };
+      el.append(go); box.append(el);
+    }
+  }
   function renderHats() {
     const box = $('hat-all'); box.textContent = '';
     for (const h of C().hatList) { const b = el('button', 'btn', h.label); b.type = 'button'; b.onclick = () => { window.shop.hats(h.id); toast('Hats on!'); }; box.append(b); }
@@ -345,7 +365,8 @@
       group('Your screen', [
         sw('hidden', s.hidden, 'Hide everyone', 'Clear the screen without removing anyone'),
         pickRow('scale', 'Size', 'How big buddies are', s.sizes, s.scale),
-        sw('buddyNews', s.buddyNews, 'Buddy news', 'A note when a buddy becomes a better friend')
+        sw('buddyNews', s.buddyNews, 'Buddy news', 'A note when a buddy becomes a better friend'),
+        C().advent ? sw('adventPopup', s.adventPopup, 'Advent calendar pop-up', 'Open the calendar and send out the new buddy when a door opens') : null
       ]),
       group('This computer', [
         s.login === null ? null : sw('login', s.login, 'Start with computer', 'Your buddies are there when you sign in'),
@@ -373,7 +394,7 @@
   function renderCentre() {
     renderPlay();
     if (!editing) renderOnScreen(); else $('live-count').textContent = C().live.length ? String(C().live.length) : '';
-    renderSpawn(); renderHats(); renderSettings(); renderAccount();
+    renderSpawn(); renderAdvent(); renderHats(); renderSettings(); renderAccount();
   }
   $('play-hide').onclick = async () => render(await window.shop.set('hidden', !C().settings.hidden));
   $('play-size').onchange = async () => render(await window.shop.set('scale', Number($('play-size').value)));
@@ -387,8 +408,8 @@
     if (!editing) renderBook();
     if (state.centre) renderCentre();
   }
-  const TABS = ['play', 'spawn', 'onscreen', 'hats', 'book', 'packs', 'shop', 'settings', 'account'];
-  const TITLES = { play: 'Playground', spawn: 'Spawn and build', onscreen: 'On screen now', hats: 'Hats and outfits', book: 'Buddy Book', packs: 'Packs', shop: 'Bitty Shop', settings: 'Settings', account: 'Account and updates' };
+  const TABS = ['play', 'spawn', 'advent', 'onscreen', 'hats', 'book', 'packs', 'shop', 'settings', 'account'];
+  const TITLES = { advent: 'Advent calendar', play: 'Playground', spawn: 'Spawn and build', onscreen: 'On screen now', hats: 'Hats and outfits', book: 'Buddy Book', packs: 'Packs', shop: 'Bitty Shop', settings: 'Settings', account: 'Account and updates' };
   function showTab(tab) {
     if (!TABS.includes(tab)) tab = 'play';
     for (const b of document.querySelectorAll('[data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === tab));

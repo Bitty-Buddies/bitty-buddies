@@ -530,8 +530,9 @@ function centreState() {
         level: it.kind === 'pet' ? lv : 0, levelName: it.kind === 'pet' ? bucks.LEVEL_NAMES[lv - 1] : '', acts: actionsFor(it, lv), hats: it.kind === 'pet' ? hatsFor(t.id) : [] };
     }),
     plays: playList(),
+    advent: adventState(),
     hatList: hatsFor(null),
-    settings: { mischief: !!settings.mischief, gore: !!settings.gore, goreShown: hasPack('outbreak'), snow: settings.snow || 'auto', hidden: !!settings.hidden,
+    settings: { adventPopup: settings.adventPopup !== false, mischief: !!settings.mischief, gore: !!settings.gore, goreShown: hasPack('outbreak'), snow: settings.snow || 'auto', hidden: !!settings.hidden,
       scale: settings.scale, sizes: SIZES, login: IS_MAC ? null : app.getLoginItemSettings().openAtLogin, shareStats: !!settings.shareStats, buddyNews: settings.buddyNews !== false },
     account: ACCOUNT_API ? (account ? { username: account.username || 'you' } : { signedOut: true }) : null,
     keys: licence.status().keys.length
@@ -550,7 +551,8 @@ const SETTERS = {
   scale: v => { if (SIZES.some(x => x[1] === v)) { settings.scale = v; send('set-scale', v); } },
   login: v => { if (!IS_MAC) app.setLoginItemSettings({ openAtLogin: !!v }); },
   shareStats: v => { settings.shareStats = !!v; if (v) statsCheckIn(); },
-  buddyNews: v => { settings.buddyNews = !!v; }
+  buddyNews: v => { settings.buddyNews = !!v; },
+  adventPopup: v => { settings.adventPopup = !!v; }
 };
 ipcMain.handle('centre:set', async (_e, { key, value } = {}) => {
   if (key === 'testVersions') await setTesting(!!value);
@@ -581,17 +583,23 @@ ipcMain.handle('centre:do', (_e, what) => {
   return true;
 });
 let shopWin = null;
-function openShopWindow(tab = 'shop') {
-  if (shopWin) { shopWin.webContents.send('shop:tab', tab); shopWin.show(); shopWin.focus(); return; }
+// quiet: show the window without taking focus (used when an advent door opens, so it never interrupts a game or typing).
+function openShopWindow(tab = 'shop', { quiet = false } = {}) {
+  if (shopWin) {
+    shopWin.webContents.send('shop:tab', tab);
+    if (quiet) { if (!shopWin.isVisible() || shopWin.isMinimized()) shopWin.showInactive(); }
+    else { shopWin.show(); shopWin.focus(); }
+    return;
+  }
   shopWin = new BrowserWindow({
     width: 1040, height: 720, minWidth: 780, minHeight: 560, resizable: true, minimizable: true, maximizable: true,
     fullscreenable: false, title: 'Bitty Buddies', show: false, autoHideMenuBar: true, backgroundColor: '#8FCBF0',
     webPreferences: { preload: path.join(__dirname, 'shop-window', 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true }
   });
   shopWin.loadFile(path.join(__dirname, 'shop-window', 'shop.html'), { query: { tab } });
-  shopWin.once('ready-to-show', () => shopWin.show());
+  shopWin.once('ready-to-show', () => (quiet ? shopWin.showInactive() : shopWin.show()));
   shopWin.on('closed', () => { shopWin = null; });
-  if (IS_MAC) app.focus({ steal: true });
+  if (IS_MAC && !quiet) app.focus({ steal: true });
 }
 // Real-money packs, shown in the Bitty Shop's Packs tab. Buying happens on our Payhip shop in the browser;
 // the receipt email has a code to redeem on the account page, then the pack unlocks here.
@@ -751,11 +759,26 @@ function checkAdvent() {
       : `${fresh.map(i => i.name).join(', ')}. Find them in the tray under Spawn and Build. Click to meet ${last.name}.`;
     if (Notification.isSupported()) {
       const n = new Notification({ title, body, icon: path.join(__dirname, '..', 'assets', 'tray.png') });
-      n.on('click', () => send('spawn', last.id));
+      n.on('click', () => openShopWindow('advent'));
       n.show();
+    }
+    // Pop the calendar up (without stealing focus) and send today's newest buddy out to say hello.
+    if (settings.adventPopup !== false) {
+      if (settings.things.length < MAX_THINGS) send('spawn', last.id);
+      setTimeout(() => openShopWindow('advent', { quiet: true }), 1500);
     }
   }
   if (changed) { saveSettings(); buildTrayMenu(); }
+}
+// The Control Centre's advent calendar page: every door, but only the opened ones say who is inside.
+function adventState() {
+  const p = PACKS.find(x => x.advent && packUnlocked(x));
+  if (!p) return null;
+  const items = Object.values(ITEMS).filter(i => i.pack === p && i.day).sort((a, b) => a.day - b.day);
+  const now = new Date(), today = now.getFullYear() === p.advent && now.getMonth() === 11 ? now.getDate() : 0;
+  return { name: p.name, year: p.advent, today, doors: items.map(i => dayOpen(i)
+    ? { day: i.day, open: true, id: i.id, name: i.name, blurb: i.blurb, kind: i.kind, nick: wallet.names[i.id] || '' }
+    : { day: i.day, open: false }) };
 }
 
 const playSend = what => { playEarn(); send('play', what); };

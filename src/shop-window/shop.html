@@ -120,6 +120,17 @@
     .btn:disabled { opacity: .6; cursor: default; }
     .foot-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; padding-top: 12px; border-top: 2px solid #EEF2F6; }
     .empty { color: var(--muted); padding: 8px 0; }
+    .doors { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+    .door { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 150px; padding: 8px 6px; text-align: center; background: #fff; border: 3px solid var(--ink); box-shadow: 3px 3px 0 var(--ink); }
+    .door .num { position: absolute; top: 4px; left: 8px; font: bold 13px ui-monospace, Consolas, monospace; color: var(--muted); }
+    .door canvas { width: 100%; height: 64px; image-rendering: pixelated; margin-top: 10px; object-fit: contain; }
+    .door b { font-size: 13px; }
+    .door span { font-size: 11.5px; color: var(--muted); }
+    .door .btn { min-height: 30px; margin-top: auto; font-size: 12.5px; }
+    .door.today { border-color: #C8961E; box-shadow: 3px 3px 0 #C8961E; background: #FFF7DD; }
+    .door.shut { background: repeating-linear-gradient(135deg, #2E345C 0 14px, #333A66 14px 28px); color: #fff; justify-content: center; }
+    .door.shut .num { position: static; font-size: 30px; color: #FFD86B; }
+    .door.shut span { color: #C9CFF0; }
     .set-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 16px; align-items: start; }
     .set-grid .card { margin: 0; }
     .set { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 9px 0; border-top: 2px solid #EEF2F6; }
@@ -141,6 +152,7 @@
     <nav role="tablist" aria-label="Play">
       <button role="tab" data-tab="play">Playground</button>
       <button role="tab" data-tab="spawn">Spawn and build</button>
+      <button role="tab" data-tab="advent" id="tab-advent" hidden>Advent calendar <span class="count" id="advent-count"></span></button>
     </nav>
     <h3>My buddies</h3>
     <nav role="tablist" aria-label="My buddies">
@@ -190,6 +202,11 @@
       <div class="spawns" id="spawn-list"></div>
       <p class="empty" id="spawn-empty" hidden>Nothing matches that.</p>
       <div id="spawn-locked"></div>
+    </section>
+    <section id="panel-advent" hidden>
+      <div class="head"><div><h1 id="advent-title">Advent calendar</h1><p id="advent-intro"></p></div></div>
+      <div class="doors" id="doors"></div>
+      <div class="foot-row" style="margin-top:16px"><span class="cap" style="margin:0">This page pops up by itself when a new door opens.</span><button class="linkbtn" type="button" data-go="settings">Turn that off in Settings</button></div>
     </section>
     <section id="panel-onscreen" hidden>
       <div class="head"><div><h1>On screen now</h1><p id="live-intro"></p></div></div>
