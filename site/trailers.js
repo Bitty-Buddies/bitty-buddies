@@ -10,14 +10,28 @@
   const lerp = (a, b, t) => a + (b - a) * ease(t);
   const span = (t, a, b) => (t - a) / (b - a);
 
+  // Outbreak's bite: the same green-grey recolour the app uses.
+  const zcols = new Map();
+  function zombify(c) {
+    if (!c || c[0] !== '#' || c.length !== 7) return c;
+    let z = zcols.get(c);
+    if (!z) {
+      const n = parseInt(c.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255, lum = 0.3 * r + 0.59 * g + 0.11 * b;
+      const hex = v => Math.round(clamp(v, 0, 255)).toString(16).padStart(2, '0');
+      z = '#' + hex(lum * 0.62 + r * 0.12) + hex(lum * 0.9 + 34) + hex(lum * 0.5 + b * 0.1);
+      zcols.set(c, z);
+    }
+    return z;
+  }
   const cache = new Map();
   function sprite(packId, key, st) {
     const def = PX.withDefaults(PACKS[packId].items[key]);
-    const id = [packId, key, st.pose, st.frame, st.blink ? 1 : 0, st.flip ? 1 : 0, st.power || '', st.step || 0, st.net === false ? 0 : 1, st.seed || 0, st.alert ? 1 : 0].join('|');
+    const id = [packId, key, st.pose, st.frame, st.blink ? 1 : 0, st.flip ? 1 : 0, st.power || '', st.step || 0, st.net === false ? 0 : 1, st.seed || 0, st.alert ? 1 : 0, st.zombie ? 1 : 0].join('|');
     let c = cache.get(id);
     if (!c) {
       let g = PX.drawItem(def, st);
       if (st.flip) g = g.map(r => r.slice().reverse());
+      if (st.zombie) g = g.map(r => r.map(zombify));
       c = document.createElement('canvas'); c.width = def.w; c.height = def.h;
       const x = c.getContext('2d');
       g.forEach((row, y) => row.forEach((col, i) => { if (col) { x.fillStyle = col; x.fillRect(i, y, 1, 1); } }));
@@ -653,6 +667,86 @@
         ctx.globalAlpha = k;
         a.text('SERVER ROOM', W / 2, 32, 18, '#7AF09A', 'rgba(90,224,106,.8)');
         a.text('Plug it in. Boot it up. Fix it.', W / 2, 50, 7, '#E8F0FA');
+        ctx.globalAlpha = 1;
+      }
+    });
+  }
+  // ---------- Outbreak ----------
+  // Night at the outpost: a zombie bites a survivor, a soldier drives it off, the medic cures the bite,
+  // then a Chinook drops supplies. Drawn zoomed in (1.5x).
+  const obBox = document.querySelector('[data-trailer="outbreak"]');
+  if (obBox && PACKS.outbreak) {
+    const LEN = 21, Z = 1.5, W2 = 160, H2 = 60, G = 54;
+    const BITE = 6.2, CURE = 13.6;
+    trailer(obBox, LEN, (a, t) => {
+      const { ctx, W, H, frame, state } = a;
+      ctx.fillStyle = '#0C1110'; ctx.fillRect(0, 0, W, H);
+      ctx.save(); ctx.scale(Z, Z);
+      const sky = ctx.createLinearGradient(0, 0, 0, G);
+      sky.addColorStop(0, '#0B0F1C'); sky.addColorStop(1, '#1C2A1E');
+      ctx.fillStyle = sky; ctx.fillRect(0, 0, W2, G);
+      for (const [x, y] of [[7, 5], [23, 17], [36, 3], [51, 22], [64, 9], [79, 27], [88, 4], [101, 15], [113, 24], [122, 6], [131, 19], [146, 28], [155, 12], [44, 30], [70, 18]]) a.rect(x, y, 1, 1, '#8C96B8');
+      for (let y = -4; y <= 4; y++) for (let x = -4; x <= 4; x++) if (x * x + y * y <= 16) a.rect(138 + x, 10 + y, 1, 1, x + y > 3 ? '#B8C88A' : '#DDE8B8');
+      a.rect(0, G, W2, H2 - G, '#2A2A1E'); a.rect(0, G, W2, 1, '#3E3C2A');
+      for (let i = 0; i < 4; i++) {                    // drifting green fog
+        const fx = ((t * (4 + i)) + i * 50) % 220 - 30, g = ctx.createRadialGradient(fx, G - 3, 0, fx, G - 3, 34);
+        g.addColorStop(0, 'rgba(140,230,110,0.13)'); g.addColorStop(1, 'rgba(140,230,110,0)');
+        ctx.fillStyle = g; ctx.fillRect(fx - 34, G - 37, 68, 68);
+      }
+      a.put('outbreak', 'watchtower', 16, G, { frame });
+      a.put('outbreak', 'floodlight', 150, G, { frame });
+      a.put('outbreak', 'sandbags', 128, G, { frame });
+      a.put('outbreak', 'barbedwire', 50, G, { frame });
+
+      // the zombie: shuffles in, slowed by the wire, bites, then gets driven back by the soldier
+      const zx = t < 2 ? -12 : t < 4 ? lerp(-12, 46, span(t, 2, 4)) : t < 5.4 ? lerp(46, 54, span(t, 4, 5.4)) : t < BITE ? lerp(54, 78, span(t, 5.4, BITE)) : t < 9.6 ? 78 : lerp(78, -20, span(t, 9.6, 12));
+      const zWalk = (t > 2 && t < BITE) || t > 9.6;
+      if (t < 12) a.put('outbreak', 'shambler', zx, G, { pose: zWalk ? 'walk' : 'idle', frame, flip: t > 9.6 });
+      if (t > 4 && t < 5.4 && frame) a.rect(zx - 2, G - 6, 4, 1, '#B8B8A0');          // tangled in the wire
+
+      // the survivor: strolls out, gets bitten, then cured by the medic
+      const bitten = t >= BITE && t < CURE;
+      const sx = t < 3 ? lerp(170, 92, span(t, 0, 3)) : bitten && t > BITE + 0.6 && t < 9.6 ? 92 - Math.sin((t - BITE) * 2) * 1.5 : 92;
+      a.put('outbreak', 'survivor', sx, G, { pose: t < 3 ? 'walk' : 'idle', frame, flip: t < 3, zombie: bitten });
+      if (t >= BITE && t < BITE + 1.2) {                // a warning bubble on the bite
+        const by = G - 28;
+        a.rect(sx - 4, by - 1, 9, 9, '#1B1B1B'); a.rect(sx - 3, by, 7, 7, '#FFFFFF');
+        a.rect(sx, by + 1, 1, 3, '#D6392F'); a.rect(sx, by + 5, 1, 1, '#D6392F');
+      }
+
+      // the soldier: runs in and fires a few warning shots
+      const solX = t < 7.4 ? 175 : t < 9 ? lerp(175, 116, span(t, 7.4, 9)) : t < 15 ? 116 : lerp(116, 175, span(t, 15, 17));
+      a.put('outbreak', 'soldier', solX, G, { pose: (t > 7.4 && t < 9) || t > 15 ? 'walk' : 'idle', frame, flip: t < 15 });
+      if (t > 9.2 && t < 10.6 && frame) { a.rect(solX - 9, G - 8, 2, 1, '#FFE066'); a.rect(solX - 11, G - 9, 1, 1, '#FFB43C'); }
+
+      // the medic: arrives after the shots and cures the bite
+      const mx = t < 10.4 ? -14 : t < 12.2 ? lerp(-14, 80, span(t, 10.4, 12.2)) : t < 16 ? 80 : lerp(80, -14, span(t, 16, 18));
+      a.put('outbreak', 'medic', mx, G, { pose: (t > 10.4 && t < 12.2) || t > 16 ? 'walk' : 'idle', frame, flip: t > 16 });
+      if (t > 12.2 && t < CURE && frame) for (let i = 0; i < 4; i++) a.rect(sx - 6 + rand(0, 12), G - 16 + rand(0, 12), 1, 1, '#9CFF5A');
+      if (t >= CURE && t < CURE + 1.2) {
+        const hy = G - 22 - (t - CURE) * 8;
+        [[-2, 0, 2], [1, 0, 2], [-2, 1, 5], [-1, 2, 3], [0, 3, 1]].forEach(([dx, dy, w]) => a.rect(sx + dx, hy + dy, w, 1, '#FF4F7B'));
+      }
+
+      // the Chinook flies over and drops a crate of supplies
+      if (t > 14 && t < 18.6) {
+        const cx = lerp(190, -30, span(t, 14, 18.6));
+        a.put('outbreak', 'chinook', cx, 18, { pose: 'fly', frame });
+        if (cx < 66 && !state.drop) state.drop = { x: cx, y: 18, v: 0 };
+      }
+      if (state.drop) {
+        const d = state.drop;
+        if (d.y < G) { d.v += 0.04; d.y = Math.min(G, d.y + d.v); }
+        a.put('outbreak', 'crates', d.x, d.y, { frame });
+      }
+      ctx.restore();
+
+      if (t > LEN - 3.6) {                             // title card
+        const k = clamp(span(t, LEN - 3.6, LEN - 2.8), 0, 1);
+        ctx.fillStyle = `rgba(8,12,8,${0.62 * k})`; ctx.fillRect(0, 0, W, H);
+        ctx.globalAlpha = k;
+        a.text('OUTBREAK', W / 2, 32, 18, '#9CFF5A', 'rgba(140,255,90,.8)');
+        a.text('They bite. Find the medic.', W / 2, 50, 7, '#EAF3E0');
         ctx.globalAlpha = 1;
       }
     });
