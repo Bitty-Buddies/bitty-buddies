@@ -1,6 +1,7 @@
 # Hands a test version to everyone: turns the GitHub pre-release into the latest full release,
 # so every app updates to it, and posts it to the Discord #updates channel.
 # Actions tab → Promote test version → Run workflow, and type the version (e.g. v1.2.0).
+# Or push a `publish` branch whose .publish-tag file holds the version (e.g. v1.3.1).
 name: Promote test version
 
 on:
@@ -9,6 +10,8 @@ on:
       tag:
         description: 'Test version to release to everyone, e.g. v1.2.0'
         required: true
+  push:
+    branches: [publish]
 
 permissions:
   contents: write
@@ -18,19 +21,27 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Which version
+        id: v
+        run: |
+          T="${{ inputs.tag }}"; [ -n "$T" ] || T="$(tr -d '[:space:]' < .publish-tag)"
+          echo "$T" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$' || { echo "Bad version: $T"; exit 1; }
+          echo "tag=$T" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.tag }}
+          ref: ${{ steps.v.outputs.tag }}
+          fetch-depth: 0
       - name: Make it a full release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ inputs.tag }}
+          TAG: ${{ steps.v.outputs.tag }}
         run: |
           gh release view "$TAG" --json isPrerelease -q .isPrerelease | grep -q true || { echo "$TAG isn't a test version"; exit 1; }
           gh release edit "$TAG" --prerelease=false --latest --title "Bitty Buddies $TAG"
       - name: Post to Discord
         env:
           WEBHOOK: ${{ secrets.DISCORD_UPDATES_WEBHOOK }}
-          TAG: ${{ inputs.tag }}
+          TAG: ${{ steps.v.outputs.tag }}
         run: |
           if [ -z "$WEBHOOK" ]; then echo "No DISCORD_UPDATES_WEBHOOK secret; skipping"; exit 0; fi
           URL="https://bitty-buddies.github.io/"
@@ -50,6 +61,6 @@ jobs:
           git fetch origin main && git checkout main
           node -e "const fs=require('fs');const p=JSON.parse(fs.readFileSync('package.json','utf8'));if(p.bitty&&p.bitty.channel){delete p.bitty.channel;fs.writeFileSync('package.json',JSON.stringify(p,null,2)+'\n');console.log('removed channel')}"
           if ! git diff --quiet package.json; then
-            git -c user.name=WiggleCodes -c user.email=WiggleCodes@users.noreply.github.com commit -am "Back to full releases after promoting ${{ inputs.tag }}"
+            git -c user.name=WiggleCodes -c user.email=WiggleCodes@users.noreply.github.com commit -am "Back to full releases after promoting ${{ steps.v.outputs.tag }}"
             git push origin main
           fi
