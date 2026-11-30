@@ -66,7 +66,8 @@
   document.querySelectorAll('.inventory').forEach(box => {
     const pack = PACKS[box.dataset.pack];
     if (!pack) return;
-    for (const item of Object.values(pack.items)) {
+    const all = Object.values(pack.items), limit = Number(box.dataset.limit) || all.length;
+    for (const item of all.slice(0, limit)) {
       const def = PX.withDefaults(item);
       const b = document.createElement('button');
       b.className = 'slot';
@@ -79,6 +80,13 @@
       };
       b.addEventListener('mouseenter', say); b.addEventListener('focus', say); b.addEventListener('click', say);
       box.appendChild(b);
+    }
+    if (all.length > limit) {
+      const more = document.createElement('a');
+      more.className = 'slot more'; more.href = `buddybook.html#book-${box.dataset.pack}`;
+      more.textContent = `+${all.length - limit}`;
+      more.setAttribute('aria-label', `See all ${all.length} in the Buddy Book`);
+      box.appendChild(more);
     }
   });
 

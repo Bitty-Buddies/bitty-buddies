@@ -413,6 +413,9 @@ h3 { font: 700 1.4rem var(--display); margin: 2.2rem 0 .8rem; display: flex; ali
 
 /* ---------- Server Room ---------- */
 .pack-card.server { background: #E4EAF2; }
+.pack-card.outbreak { background: #E5EEDC; border-top: 10px solid #3E6B2C; }
+.inventory .slot.more { display: grid; place-items: center; font: 700 1.1rem var(--display); color: #fff; text-shadow: 2px 2px 0 #373737; text-decoration: none; }
+.inventory .slot.more:hover { background: #A0A0A0; }
 .pack-card.bundle { background: #F3EAFB; grid-column: 1 / -1; }
 .pack-card.bundle .bundle-list { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; padding: 0; list-style: none; }
 .pack-card.bundle .bundle-list li { font: 700 .95rem var(--display); background: #fff; border: 3px solid var(--ink); padding: 4px 10px; }
