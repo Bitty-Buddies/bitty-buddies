@@ -1,0 +1,5 @@
+packages/
+BittyBuddiesInstaller/bin/
+BittyBuddiesInstaller/obj/
+BittyBuddiesInstaller/payload/
+.vs/

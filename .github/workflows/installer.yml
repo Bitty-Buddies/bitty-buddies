@@ -1,0 +1,42 @@
+# Builds the Bitty Buddies Installer whenever installer/ changes, using the setup from the newest release,
+# and adds it to that release. (New releases build their own installer in release.yml.)
+name: Installer
+
+on:
+  push:
+    branches: [main]
+    paths: ['installer/**', '.github/workflows/installer.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  installer:
+    runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: microsoft/setup-msbuild@v2
+      - uses: nuget/setup-nuget@v2
+
+      - name: Get the newest Bitty Buddies setup
+        id: rel
+        shell: bash
+        run: |
+          TAG=$(gh release view --json tagName -q .tagName)
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          mkdir -p installer/BittyBuddiesInstaller/payload
+          gh release download "$TAG" -p "Bitty-Buddies-Setup.exe" -O installer/BittyBuddiesInstaller/payload/Setup.exe
+
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          nuget restore installer/BittyBuddiesInstaller.sln -PackagesDirectory installer/packages
+          msbuild installer/BittyBuddiesInstaller.sln /p:Configuration=Release "/p:Platform=Any CPU" /m /v:minimal
+          Copy-Item "installer/BittyBuddiesInstaller/bin/Release/Bitty Buddies Installer.exe" Bitty-Buddies-Installer.exe
+
+      - name: Add it to the release
+        shell: bash
+        run: gh release upload "${{ steps.rel.outputs.tag }}" Bitty-Buddies-Installer.exe --clobber
