@@ -1,7 +1,7 @@
 {
   "name": "bitty-buddies",
   "productName": "Bitty Buddies",
-  "version": "1.3.2",
+  "version": "1.3.3",
   "description": "Blocky pixel pets that live on your desktop.",
   "author": "WiggleCodes",
   "license": "SEE LICENSE IN LICENSE",
@@ -131,6 +131,7 @@
     "channel": "test"
   },
   "overrides": {
-    "minimatch@>=7.0.0 <11.0.1": "^11.0.8"
+    "minimatch@>=7.0.0 <11.0.8": "^11.0.12",
+    "tar": "^8.1.7"
   }
 }
