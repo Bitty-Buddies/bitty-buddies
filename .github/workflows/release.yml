@@ -100,8 +100,6 @@ jobs:
           cp dist/Bitty-Buddies-Setup-*.exe dist/Bitty-Buddies-Setup.exe
           gh release upload "${{ needs.tag.outputs.tag }}" dist/Bitty-Buddies-Setup.exe --clobber --repo "$GITHUB_REPOSITORY"
 
-      - uses: microsoft/setup-msbuild@v2
-      - uses: nuget/setup-nuget@v2
 
       # The Bitty Buddies Installer (installer/): a friendly installer window with this version's setup built in.
       - name: Build and add the Bitty Buddies Installer
@@ -109,8 +107,9 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force installer/BittyBuddiesInstaller/payload | Out-Null
           Copy-Item dist/Bitty-Buddies-Setup.exe installer/BittyBuddiesInstaller/payload/Setup.exe
-          nuget restore installer/BittyBuddiesInstaller.sln -PackagesDirectory installer/packages
-          msbuild installer/BittyBuddiesInstaller.sln /p:Configuration=Release "/p:Platform=Any CPU" /m /v:minimal
+          $msbuild = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -requires Microsoft.Component.MSBuild -find "MSBuild\**\Bin\MSBuild.exe" | Select-Object -First 1
+          & $msbuild installer/BittyBuddiesInstaller.sln /t:Restore /p:RestorePackagesConfig=true /v:minimal
+          & $msbuild installer/BittyBuddiesInstaller.sln /p:Configuration=Release "/p:Platform=Any CPU" /m /v:minimal
           Copy-Item "installer/BittyBuddiesInstaller/bin/Release/Bitty Buddies Installer.exe" dist/Bitty-Buddies-Installer.exe
           gh release upload "${{ needs.tag.outputs.tag }}" dist/Bitty-Buddies-Installer.exe --clobber --repo "$env:GITHUB_REPOSITORY"
 
