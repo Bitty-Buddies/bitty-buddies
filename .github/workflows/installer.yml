@@ -33,10 +33,23 @@ jobs:
       - name: Build the installer
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
+          Start-Transcript -Path installer-build-log.txt
           nuget restore installer/BittyBuddiesInstaller.sln -PackagesDirectory installer/packages
+          if ($LASTEXITCODE) { throw "nuget restore failed ($LASTEXITCODE)" }
           msbuild installer/BittyBuddiesInstaller.sln /p:Configuration=Release "/p:Platform=Any CPU" /m /v:minimal
+          if ($LASTEXITCODE) { throw "msbuild failed ($LASTEXITCODE)" }
           Copy-Item "installer/BittyBuddiesInstaller/bin/Release/Bitty Buddies Installer.exe" Bitty-Buddies-Installer.exe
+          Stop-Transcript
 
       - name: Add it to the release
         shell: bash
         run: gh release upload "${{ steps.rel.outputs.tag }}" Bitty-Buddies-Installer.exe --clobber
+
+      # Keeps the build log on the release so problems can be read without opening Actions.
+      - name: Save the build log
+        if: always()
+        shell: bash
+        run: |
+          [ -f installer-build-log.txt ] || echo "no log" > installer-build-log.txt
+          gh release upload "${{ steps.rel.outputs.tag }}" installer-build-log.txt --clobber || true
