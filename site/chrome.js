@@ -2,7 +2,7 @@
 // To add a page: make the .html file with <body data-page="yourid">, then add one line to TABS.
 (() => {
   const DISCORD = 'https://discord.gg/aCHyjABJG7';
-  const DOWNLOAD = 'https://github.com/Bitty-Buddies/bitty-buddies/releases/latest/download/Bitty-Buddies-Setup.exe';
+  const DOWNLOAD = 'https://github.com/Bitty-Buddies/bitty-buddies/releases/latest/download/Bitty-Buddies-Installer.exe';
   const STATUS_API = 'https://bitty-admin.reece-feetenby.workers.dev/status';
 
   const TABS = [
