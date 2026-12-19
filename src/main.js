@@ -7,6 +7,7 @@ const licence = require('./licence');
 const windows = require('./windows');
 const stats = require('./stats');
 const bucks = require('./bucks');
+const presence = require('./discord-presence');   // Discord "Playing Bitty Buddies" (1.4.5)
 const reactions = require('./reactions');
 const achievements = require('./achievements');
 const twitch = require('./twitch');
@@ -598,7 +599,7 @@ function centreState() {
     advent: adventState(),
     achievements: achievements.view(settings.achievements || {}),
     hatList: hatsFor(null),
-    settings: { adventPopup: settings.adventPopup !== false, mischief: !!settings.mischief, gore: !!settings.gore, goreShown: hasPack('outbreak'), snow: settings.snow || 'auto', hidden: !!settings.hidden,
+    settings: { discordPresence: settings.discordPresence !== false, adventPopup: settings.adventPopup !== false, mischief: !!settings.mischief, gore: !!settings.gore, goreShown: hasPack('outbreak'), snow: settings.snow || 'auto', hidden: !!settings.hidden,
       scale: settings.scale, sizes: SIZES, login: app.getLoginItemSettings().openAtLogin, shareStats: !!settings.shareStats, buddyNews: settings.buddyNews !== false,
       reactions: settings.reactions !== false, reactShown: reactions.supported() },
     account: ACCOUNT_API ? (account ? { username: account.username || 'you', discordLinked: !!account.discordLinked } : { signedOut: true }) : null,
@@ -630,6 +631,7 @@ const SETTERS = {
   shareStats: v => { settings.shareStats = !!v; if (v) statsCheckIn(); },
   buddyNews: v => { settings.buddyNews = !!v; },
   adventPopup: v => { settings.adventPopup = !!v; },
+  discordPresence: v => { settings.discordPresence = !!v; presence.enable(!!v); if (v) startPresence(); },
   reactions: v => { settings.reactions = !!v; }
 };
 ipcMain.handle('centre:set', async (_e, { key, value } = {}) => {
@@ -1372,6 +1374,25 @@ async function socialSync() {
   finally { syncing2 = false; }
 }
 // Achievement badges friends can see: the count and the 3 most recent.
+// Discord Rich Presence: the app ID comes from the server once, then is kept.
+let presenceT = null;
+async function startPresence() {
+  if (settings.discordPresence === false || process.platform !== 'win32') return;
+  if (!settings.discordApp && ACCOUNT_API) {
+    try { const r = await net.fetch(`${ACCOUNT_API}/app/config`); const d = await r.json(); if (/^\d{15,22}$/.test(d.discordApp || '')) { settings.discordApp = d.discordApp; saveSettings(); } } catch { /* try again next start */ }
+  }
+  if (!settings.discordApp) return;
+  presence.start(settings.discordApp);
+  const tick = () => {
+    if (settings.discordPresence === false) return;
+    const n = live.length, got = Object.keys(settings.achievements || {}).length;
+    presence.set({
+      details: settings.hidden ? 'Buddies having a nap' : n === 1 ? '1 buddy on the desktop' : `${n} buddies on the desktop`,
+      state: hubWin && !hubWin.isDestroyed() && hubWin.isFocused() ? 'Hanging out in Bitty Hub' : `${got} of ${achievements.LIST.length} achievements`
+    });
+  };
+  tick(); clearInterval(presenceT); presenceT = setInterval(tick, 15000);
+}
 function myBadges() {
   const got = achievements.view(settings.achievements || {}).filter(a => !a.locked).sort((a, b) => (b.at || 0) - (a.at || 0));
   return { n: got.length, show: got.slice(0, 3).map(a => a.id) };
@@ -1537,6 +1558,7 @@ app.whenReady().then(() => {
   setTimeout(achTick, 20000);
   // Bitty Hub: friends' presence, messages and pet invites. Every 15 seconds while the Hub is open, else every minute.
   setTimeout(socialSync, 25000);
+  setTimeout(startPresence, 8000);
   setInterval(() => { if (hubWin || Date.now() % 60000 < 15000) socialSync(); }, 15000);
   // First time Bitty Buddies runs: open the Control Centre with the tour.
   if (!hadSettings && !settings.toured) setTimeout(() => openShopWindow('play', { tour: true }), 4000);

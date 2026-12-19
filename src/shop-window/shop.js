@@ -496,6 +496,7 @@
       streamGroup(),
       group('This computer', [
         sw('login', s.login, 'Start with computer', 'Your buddies are there when you sign in'),
+        sw('discordPresence', s.discordPresence, 'Show on Discord', 'Your Discord profile says you\u2019re playing Bitty Buddies (needs the Discord app open)'),
         sw('shareStats', s.shareStats, 'Count me in the user stats', 'One anonymous count a day. No names, nothing else')
       ])
     );
