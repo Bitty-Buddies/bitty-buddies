@@ -1,8 +1,8 @@
 {
   "name": "bitty-buddies",
-  "productName": "Bitty Buddies",
-  "version": "1.4.5",
-  "description": "Blocky pixel pets that live on your desktop.",
+  "productName": "Bitty Hub",
+  "version": "1.5.0",
+  "description": "Bitty Hub: the home of Bitty Buddies, blocky pixel pets that live on your desktop.",
   "author": "WiggleCodes",
   "license": "SEE LICENSE IN LICENSE",
   "main": "src/main.js",
@@ -25,7 +25,7 @@
   },
   "build": {
     "appId": "com.wigglecodes.bittybuddies",
-    "productName": "Bitty Buddies",
+    "productName": "Bitty Hub",
     "files": [
       "src/**/*",
       "assets/**/*",

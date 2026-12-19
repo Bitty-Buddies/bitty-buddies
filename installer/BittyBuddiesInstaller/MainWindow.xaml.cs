@@ -1,6 +1,6 @@
-﻿// Bitty Buddies Installer.
+﻿// Bitty Hub Installer.
 // Based on Notorious Installer by Meap (MIT licence, see ../LICENSE). Same window, dialogs and flow,
-// but instead of downloading a game mod it unpacks and runs the Bitty Buddies setup that is built into it.
+// but instead of downloading a game mod it unpacks and runs the Bitty Hub setup that is built into it.
 using System;
 using System.Diagnostics;
 using System.IO;
@@ -16,9 +16,13 @@ namespace BittyBuddiesInstaller
     {
         private protected static readonly string TempDir = Path.Combine(Path.GetTempPath(), "BittyBuddiesInstaller");
         private protected static readonly string SetupFile = Path.Combine(TempDir, "Bitty-Buddies-Setup.exe");
-        // Where the Bitty Buddies setup puts it (it installs just for the current Windows user).
-        private protected static readonly string InstalledExe = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "bitty-buddies", "Bitty Buddies.exe");
+        // Where the setup puts it (just for the current Windows user). From 1.5 the app is Bitty Hub;
+        // it installs over Bitty Buddies (same app, new name), which removes the old one.
+        private protected static readonly string InstallDir = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "bitty-buddies");
+        private protected static string InstalledExe =>
+            File.Exists(Path.Combine(InstallDir, "Bitty Hub.exe")) ? Path.Combine(InstallDir, "Bitty Hub.exe") : Path.Combine(InstallDir, "Bitty Buddies.exe");
+        private protected static bool AppRunning => Process.GetProcessesByName("Bitty Hub").Length > 0 || Process.GetProcessesByName("Bitty Buddies").Length > 0;
 
         private protected ProgressDialogController controller;
 
@@ -28,7 +32,7 @@ namespace BittyBuddiesInstaller
             // "--update <setup.exe>": the app downloaded an update and handed it over, so show this window while it installs.
             string[] args = Environment.GetCommandLineArgs();
             int i = Array.IndexOf(args, "--update");
-            if (i >= 0 && i + 1 < args.Length) { Title = "Bitty Buddies Updater"; Loaded += (s, e) => Update(args[i + 1]); }
+            if (i >= 0 && i + 1 < args.Length) { Title = "Bitty Hub Updater"; Loaded += (s, e) => Update(args[i + 1]); }
             else Loaded += (s, e) => Welcome(); // Start the installer once the window is showing.
         }
 
@@ -36,22 +40,22 @@ namespace BittyBuddiesInstaller
         {
             try
             {
-                controller = await this.ShowProgressAsync("Updating Bitty Buddies...", "Getting ready...");
+                controller = await this.ShowProgressAsync("Updating Bitty Hub...", "Getting ready...");
                 controller.SetCancelable(false);
                 controller.SetIndeterminate();
                 await Task.Run(() =>
                 {
                     if (!File.Exists(setupPath)) throw new FileNotFoundException("The downloaded update is missing.", setupPath);
-                    // Wait for Bitty Buddies to close (it quits as soon as it starts us).
-                    controller.SetMessage("Waiting for Bitty Buddies to close...");
-                    for (int t = 0; t < 60 && Process.GetProcessesByName("Bitty Buddies").Length > 0; t++) Thread.Sleep(500);
+                    // Wait for Bitty Hub to close (it quits as soon as it starts us).
+                    controller.SetMessage("Waiting for Bitty Hub to close...");
+                    for (int t = 0; t < 60 && AppRunning; t++) Thread.Sleep(500);
                     controller.SetMessage("Installing the update...");
                     using (Process setup = Process.Start(new ProcessStartInfo(setupPath, "/S --updated") { UseShellExecute = false }))
                     {
                         setup.WaitForExit();
-                        if (setup.ExitCode != 0) throw new Exception("The Bitty Buddies setup stopped with code " + setup.ExitCode + ".");
+                        if (setup.ExitCode != 0) throw new Exception("The Bitty Hub setup stopped with code " + setup.ExitCode + ".");
                     }
-                    controller.SetMessage("Starting Bitty Buddies..."); Thread.Sleep(600);
+                    controller.SetMessage("Starting Bitty Hub..."); Thread.Sleep(600);
                 });
                 await controller.CloseAsync();
                 if (File.Exists(InstalledExe)) Process.Start(InstalledExe);
@@ -60,7 +64,7 @@ namespace BittyBuddiesInstaller
             catch (Exception ex)
             {
                 if (controller != null && controller.IsOpen) await controller.CloseAsync();
-                await this.ShowMessageAsync("Something went wrong", "The update couldn't be installed. Bitty Buddies will try again next time it starts.\n\nIf this keeps happening, download Bitty Buddies again from bitty-buddies.github.io.", MessageDialogStyle.Affirmative);
+                await this.ShowMessageAsync("Something went wrong", "The update couldn't be installed. Bitty Hub will try again next time it starts.\n\nIf this keeps happening, download Bitty Hub again from bitty-buddies.github.io.", MessageDialogStyle.Affirmative);
                 try { File.WriteAllText(Path.Combine(Path.GetTempPath(), "Bitty-Buddies-Update-Error.log"), ex.ToString()); } catch { }
                 if (File.Exists(InstalledExe)) Process.Start(InstalledExe);
                 Environment.Exit(0);
@@ -70,9 +74,9 @@ namespace BittyBuddiesInstaller
         private protected async void Welcome()
         {
             var YesNo = new MetroDialogSettings() { AffirmativeButtonText = "Install", NegativeButtonText = "Cancel" };
-            string again = File.Exists(InstalledExe) ? "\n\nBitty Buddies is already installed. Installing again updates it and keeps your buddies, Buddy Bucks and packs." : "";
+            string again = File.Exists(InstalledExe) ? "\n\nBitty Hub (or Bitty Buddies) is already installed. Installing again updates it and keeps your buddies, Buddy Bucks and packs." : "";
             MessageDialogResult Result = await this.ShowMessageAsync("Welcome",
-                "This will install Bitty Buddies, the little pixel pets that live on your desktop.\nIt installs just for your Windows account. No admin rights needed." + again,
+                "This will install Bitty Hub, the home of Bitty Buddies (the little pixel pets that live on your desktop).\nIt installs just for your Windows account. No admin rights needed." + again,
                 MessageDialogStyle.AffirmativeAndNegative, YesNo);
             if (Result == MessageDialogResult.Affirmative) Install();
             else { await this.ShowMessageAsync("Goodbye!", "The installer will now close.", MessageDialogStyle.Affirmative); Environment.Exit(0); }
@@ -92,7 +96,7 @@ namespace BittyBuddiesInstaller
 
                 var YesNo = new MetroDialogSettings() { AffirmativeButtonText = "Yes", NegativeButtonText = "No" };
                 MessageDialogResult Result = await this.ShowMessageAsync("All done!",
-                    "Bitty Buddies has been installed.\nYou'll find it in your Start menu.\n\nWould you like to meet your buddies now?",
+                    "Bitty Hub has been installed.\nYou'll find it in your Start menu.\n\nWould you like to open Bitty Hub now?",
                     MessageDialogStyle.AffirmativeAndNegative, YesNo);
                 if (Result == MessageDialogResult.Affirmative && File.Exists(InstalledExe)) Process.Start(InstalledExe);
                 Environment.Exit(0);
@@ -109,7 +113,7 @@ namespace BittyBuddiesInstaller
                 if (Result == MessageDialogResult.Affirmative)
                 {
                     string log = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Desktop), "Bitty-Buddies-Installer-Error.log");
-                    File.WriteAllText(log, "Error during the Bitty Buddies installation.\n\n" + ex);
+                    File.WriteAllText(log, "Error during the Bitty Hub installation.\n\n" + ex);
                     await this.ShowMessageAsync("Error log created", "'Bitty-Buddies-Installer-Error.log' is on your desktop.\nPlease send it to us in the Bitty Buddies Discord.", MessageDialogStyle.Affirmative);
                 }
                 Environment.Exit(0);
@@ -118,12 +122,12 @@ namespace BittyBuddiesInstaller
 
         private protected void HeavyWorkload()
         {
-            // Unpack the Bitty Buddies setup that is built into this installer.
-            controller.SetMessage("Unpacking Bitty Buddies..."); Thread.Sleep(500);
+            // Unpack the Bitty Hub setup that is built into this installer.
+            controller.SetMessage("Unpacking Bitty Hub..."); Thread.Sleep(500);
             Directory.CreateDirectory(TempDir);
             using (Stream payload = Assembly.GetExecutingAssembly().GetManifestResourceStream("Setup.exe"))
             {
-                if (payload == null) throw new InvalidOperationException("This installer is missing the Bitty Buddies setup. Download it again from bitty-buddies.github.io.");
+                if (payload == null) throw new InvalidOperationException("This installer is missing the Bitty Hub setup. Download it again from bitty-buddies.github.io.");
                 using (FileStream file = File.Create(SetupFile))
                 {
                     byte[] buffer = new byte[81920];
@@ -134,18 +138,18 @@ namespace BittyBuddiesInstaller
                         file.Write(buffer, 0, read);
                         done += read;
                         controller.SetProgress(Math.Min(1.0, (double)done / total));
-                        controller.SetMessage("Unpacking Bitty Buddies: " + Math.Round(100.0 * done / total) + "%");
+                        controller.SetMessage("Unpacking Bitty Hub: " + Math.Round(100.0 * done / total) + "%");
                     }
                 }
             }
 
-            // Run the setup quietly. If Bitty Buddies is open, its setup closes it first.
+            // Run the setup quietly. If Bitty Hub is open, its setup closes it first.
             controller.SetIndeterminate();
-            controller.SetMessage("Installing Bitty Buddies..."); Thread.Sleep(500);
+            controller.SetMessage("Installing Bitty Hub..."); Thread.Sleep(500);
             using (Process setup = Process.Start(new ProcessStartInfo(SetupFile, "/S") { UseShellExecute = false }))
             {
                 setup.WaitForExit();
-                if (setup.ExitCode != 0) throw new Exception("The Bitty Buddies setup stopped with code " + setup.ExitCode + ".");
+                if (setup.ExitCode != 0) throw new Exception("The Bitty Hub setup stopped with code " + setup.ExitCode + ".");
             }
 
             // Cleanup, so we don't leave any unnecessary files behind.

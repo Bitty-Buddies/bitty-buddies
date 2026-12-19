@@ -7,11 +7,23 @@
 
 Blocky pixel pets that wander along the bottom of your screen, plus little builds they like to nap beside. For Windows, and it keeps itself up to date.
 
-**[Download Bitty Buddies](https://github.com/Bitty-Buddies/bitty-buddies/releases/latest)** · **[Website](https://bitty-buddies.github.io/)** · **[Discord](https://discord.gg/aCHyjABJG7)**
+## Bitty Hub (coming in 1.5)
+
+From version 1.5 the app becomes **Bitty Hub**, the home of Bitty Buddies. The update installs over Bitty Buddies and keeps your buddies, Buddy Bucks, packs and settings, so there's nothing to uninstall. Bitty Hub has:
+
+- **Library:** Play, updates, stats, achievements and activity, with your buddies wandering across the banner
+- **Store:** every pack, plus redeeming purchase codes
+- **Friends and chat:** see what friends are playing or listening to, chat, and send a pet to visit
+- **Profiles:** your picture, banner, role badges and achievement badges, matching your account on the website
+- **Show on Discord:** your Discord profile says you're playing Bitty Buddies
+
+The Bitty Admin Tool keeps its own installer.
+
+**[Download](https://github.com/Bitty-Buddies/bitty-buddies/releases/latest)** · **[Website](https://bitty-buddies.github.io/)** · **[Discord](https://discord.gg/aCHyjABJG7)**
 
 ## What they get up to
 
-Everything lives in the tray / menu-bar icon (the little dog):
+Everything lives in Bitty Hub and the tray icon (the little dog):
 
 - **Spawn** a buddy from Critters or Fantasy Folk
 - **Build** a Shrine, Campfire or Lantern Post, plus a Burrow Cottage, Wizard's Tower, Dwarf Forge and Treehouse with Fantasy Folk

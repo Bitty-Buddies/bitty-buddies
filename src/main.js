@@ -15,6 +15,11 @@ const BBSkin = require('./shared/skin');
 
 const MAX_THINGS = 40;
 
+// From 1.5 the app is called Bitty Hub (it installs over Bitty Buddies). Keep the settings, buddies,
+// Buddy Bucks and keys where Bitty Buddies kept them.
+app.setPath('userData', path.join(app.getPath('appData'), 'Bitty Buddies'));
+const LAUNCHED_AT_LOGIN = process.argv.includes('--login');
+
 if (!app.requestSingleInstanceLock()) {
   app.quit();
   return;
@@ -518,7 +523,7 @@ function checkDailyGift() {
 let lastBucksLabel = -1;
 function updateBucksLabel() {
   const b = bucks.balance(wallet);
-  if (tray) tray.setToolTip(`Bitty Buddies · ${b} Buddy Bucks`);
+  if (tray) tray.setToolTip(`Bitty Hub · ${b} Buddy Bucks`);
   if (b !== lastBucksLabel) { lastBucksLabel = b; buildTrayMenu(); }
   if (shopWin) shopWin.webContents.send('shop:update', shopState());
 }
@@ -600,7 +605,7 @@ function centreState() {
     achievements: achievements.view(settings.achievements || {}),
     hatList: hatsFor(null),
     settings: { discordPresence: settings.discordPresence !== false, adventPopup: settings.adventPopup !== false, mischief: !!settings.mischief, gore: !!settings.gore, goreShown: hasPack('outbreak'), snow: settings.snow || 'auto', hidden: !!settings.hidden,
-      scale: settings.scale, sizes: SIZES, login: app.getLoginItemSettings().openAtLogin, shareStats: !!settings.shareStats, buddyNews: settings.buddyNews !== false,
+      scale: settings.scale, sizes: SIZES, login: app.getLoginItemSettings({ args: ['--login'] }).openAtLogin, shareStats: !!settings.shareStats, buddyNews: settings.buddyNews !== false,
       reactions: settings.reactions !== false, reactShown: reactions.supported() },
     account: ACCOUNT_API ? (account ? { username: account.username || 'you', discordLinked: !!account.discordLinked } : { signedOut: true }) : null,
     keys: licence.status().keys.length,
@@ -627,7 +632,7 @@ const SETTERS = {
   hidden: v => { settings.hidden = !!v; send('set-hidden', settings.hidden); },
   snow: v => { if (['auto', 'on', 'off'].includes(v)) { settings.snow = v; send('set-snow', snowOn()); } },
   scale: v => { if (SIZES.some(x => x[1] === v)) { settings.scale = v; send('set-scale', v); } },
-  login: v => { app.setLoginItemSettings({ openAtLogin: !!v }); },
+  login: v => { app.setLoginItemSettings({ openAtLogin: !!v, args: ['--login'] }); },
   shareStats: v => { settings.shareStats = !!v; if (v) statsCheckIn(); },
   buddyNews: v => { settings.buddyNews = !!v; },
   adventPopup: v => { settings.adventPopup = !!v; },
@@ -907,10 +912,10 @@ function createTray() {
   const file = 'tray.png';
   const icon = nativeImage.createFromPath(path.join(__dirname, '..', 'assets', file));
   tray = new Tray(icon);
-  tray.setToolTip('Bitty Buddies');
+  tray.setToolTip('Bitty Hub');
   buildTrayMenu();
   // Left-click opens the Control Centre; right-click shows the short menu.
-  tray.on('click', () => openShopWindow('play'));
+  tray.on('click', () => openHub());
 }
 
 // ---------- auto-update (GitHub Releases) ----------
@@ -1374,6 +1379,19 @@ async function socialSync() {
   finally { syncing2 = false; }
 }
 // Achievement badges friends can see: the count and the 3 most recent.
+// 1.5: Bitty Buddies became Bitty Hub. "Start with computer" pointed at the old Bitty Buddies.exe, so point it at Bitty Hub.
+function migrateToHub() {
+  if (process.platform !== 'win32' || settings.hubMigrated) return;
+  try {
+    const oldExe = path.join(path.dirname(process.execPath), 'Bitty Buddies.exe');
+    if (path.basename(process.execPath) !== 'Bitty Buddies.exe' && app.getLoginItemSettings({ path: oldExe }).openAtLogin) {
+      app.setLoginItemSettings({ openAtLogin: false, path: oldExe });
+      app.setLoginItemSettings({ openAtLogin: true, args: ['--login'] });
+    }
+  } catch { /* leave it: they can switch it on again in Settings */ }
+  settings.hubMigrated = true; saveSettings();
+}
+
 // Discord Rich Presence: the app ID comes from the server once, then is kept.
 let presenceT = null;
 async function startPresence() {
@@ -1507,6 +1525,9 @@ app.whenReady().then(() => {
   createWindow();
   createTray();
   setupUpdates();
+  migrateToHub();
+  // Bitty Hub is the app's front door. Starting with Windows stays quiet: just the buddies and the tray.
+  if (!LAUNCHED_AT_LOGIN) setTimeout(() => openHub(), 1200);
 
   // Check the revoke list now and every 30 minutes; revoked packs lock and restored ones unlock again.
   const recheck = () => licence.revalidate().then(result => { if (result === 'changed') refreshUnlocks(); });
@@ -1570,8 +1591,7 @@ app.whenReady().then(() => {
   powerMonitor.on('resume', () => setTimeout(statsCheckIn, 20000));
 });
 
-app.on('second-instance', () => {
-  if (tray) tray.popUpContextMenu();
-});
+// Opening the app again (Start menu, desktop shortcut) brings up Bitty Hub.
+app.on('second-instance', () => openHub());
 
 app.on('window-all-closed', () => app.quit());
