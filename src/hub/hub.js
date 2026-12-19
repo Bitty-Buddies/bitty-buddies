@@ -313,12 +313,11 @@
   function friendRow(f) {
     const pr = presence(f);
     const r = btn('', 'fr' + (f.online && f.mutual ? '' : ' off'), () => openChat(f.code));
-    r.setAttribute('aria-label', `Chat with ${f.name}${(f.roles || []).length ? ` (${f.roles.map(x => x.label).join(', ')})` : ''}: ${pr.text}${f.badges && f.badges.n ? `, ${f.badges.n} achievements` : ''}${f.unread ? `, ${f.unread} new` : ''}`);
+    r.setAttribute('aria-label', `Chat with ${f.name}${(f.roles || []).length ? ` (${f.roles.map(x => x.label).join(', ')})` : ''}: ${pr.text}${f.unread ? `, ${f.unread} new` : ''}`);
     r.append(avatar(friendLook(f), 36, f.mutual ? pr.cls : 'off'));
     const t = el('span', 'grow'); const top = el('span', 'frtop'); top.append(el('b', null, f.name));
     const rs = roleStrip(f.roles); if (rs) { rs.removeAttribute('role'); rs.removeAttribute('aria-label'); top.append(rs); }
     if (f.unread) top.append(el('span', 'unread', String(f.unread)));
-    const bs = badgeStrip(f.badges); if (bs) { bs.removeAttribute('role'); bs.removeAttribute('aria-label'); top.append(bs); }
     t.append(top, el('span', 'pres ' + pr.cls, pr.text)); r.append(t);
     return r;
   }
@@ -341,7 +340,6 @@
     const head = el('div', 'dhead'); head.append(avatar(S.me.look, 42, 'on'));
     const me = el('div', 'grow'); const top = el('span', 'frtop'); top.append(el('b', null, S.me.name));
     const mr = roleStrip(S.me.roles); if (mr) top.append(mr);
-    const mb = badgeStrip(myBadges()); if (mb) top.append(mb);
     me.append(top, el('span', 'pres', `Friend code ${S.me.code || '…'}`));
     head.append(me, iconBtn('Close friends', ICON.x, () => { dockOpen = false; render(); }, 'x'));
     const mine = el('div', 'mine');
@@ -379,7 +377,7 @@
     const pr = presence(f);
     const head = el('div', 'dhead');
     head.append(iconBtn('Back to friends', ICON.back, () => { chatWith = null; render(); }, 'x'), avatar(friendLook(f), 42, f.mutual ? pr.cls : 'off'));
-    const t = el('div', 'grow'); const top = el('span', 'frtop'); top.append(el('b', null, f.name)); const rs = roleStrip(f.roles); if (rs) top.append(rs); const bs = badgeStrip(f.badges); if (bs) top.append(bs);
+    const t = el('div', 'grow'); const top = el('span', 'frtop'); top.append(el('b', null, f.name)); const rs = roleStrip(f.roles); if (rs) top.append(rs);
     t.append(top, el('span', 'pres ' + pr.cls, pr.text)); head.append(t);
     head.append(iconBtn('Close friends', ICON.x, () => { chatWith = null; dockOpen = false; render(); }, 'x'));
     const tools = el('div', 'ctools');
