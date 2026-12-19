@@ -7,7 +7,9 @@ const licence = require('./licence');
 const windows = require('./windows');
 const stats = require('./stats');
 const bucks = require('./bucks');
-const presence = require('./discord-presence');   // Discord "Playing Bitty Buddies" (1.4.5)
+const presence = require('./discord-presence');
+const setupApps = require('./apps');                  // Bitty Farm, Bitty Focus and Bitty Stream (1.6)
+let apps = null;   // Discord "Playing Bitty Buddies" (1.4.5)
 const reactions = require('./reactions');
 const achievements = require('./achievements');
 const twitch = require('./twitch');
@@ -894,6 +896,11 @@ function buildTrayMenu() {
     { label: `Bitty Buddies v${app.getVersion()}${testerOn() ? ' · testing' : ''}`, enabled: false },
     { label: 'Open Bitty Buddies…', click: () => openShopWindow('play') },
     { label: 'Open Bitty Hub…', click: () => openHub() },
+    { label: 'Apps', submenu: [
+      { label: '🌾 Bitty Farm', click: () => apps && apps.open('farm') },
+      { label: '🎯 Bitty Focus', click: () => apps && apps.open('focus') },
+      { label: '📺 Bitty Stream', click: () => apps && apps.open('stream') }
+    ] },
     { type: 'separator' },
     { label: 'Spawn', submenu: spawnMenu('pet') },
     { label: 'Build', submenu: spawnMenu('build') },
@@ -1448,7 +1455,7 @@ function hubState() {
     packs: PAID_PACKS.filter(p => p.url).map(p => ({ id: p.id, name: p.name, price: p.price, blurb: p.blurb, owned: paidOwned(p) })),
     friends: fr, activity: settings.activity || [],
     visitor: visitorId(), pets: Object.values(ITEMS).filter(i => i.kind === 'pet' && itemUnlocked(i.id) && !i.pack.hidden).slice(0, 60).map(i => ({ id: i.id, name: wallet.names[i.id] || i.name })),
-    skins: settings.skins || [], packFiles: unlockedPackFiles()
+    skins: settings.skins || [], packFiles: unlockedPackFiles(), apps: apps ? apps.hubApps() : null
   };
 }
 let hubPushT = null;
@@ -1490,6 +1497,7 @@ ipcMain.handle('hub:do', async (_e, { what, value, to } = {}) => {
     if (what === 'read') { if (settings.unread) { delete settings.unread[dest]; saveSettings(); } return { ok: true, state: hubState() }; }
     if (what === 'share') { settings.sharePresence = !!value; saveSettings(); socialSync(); return { ok: true, state: hubState() }; }
     if (what === 'call') return { error: 'Voice calls are coming in a later version.' };
+    if (what === 'app') { if (apps) apps.open(v); return { ok: true }; }
     if (what === 'centre' && v === 'account-page') { shell.openExternal('https://bitty-buddies.github.io/account.html'); return { ok: true, message: 'Opening your account page in your browser…' }; }
     if (what === 'centre' && v === 'redeem') { openLicenceWindow('redeem'); return { ok: true }; }
     if (what === 'centre') { openShopWindow(['play', 'spawn', 'shop', 'packs', 'achievements', 'friends', 'settings', 'account'].includes(v) ? v : 'play'); return { ok: true }; }
@@ -1543,6 +1551,12 @@ app.whenReady().then(() => {
   createTray();
   setupUpdates();
   migrateToHub();
+  apps = setupApps({
+    BrowserWindow, ipcMain, screen, Notification, clipboard: require('electron').clipboard,
+    settings: () => settings, save: saveSettings, earn: n => gained(bucks.add(wallet, n)), activity: logActivity, pushHub,
+    pets: () => Object.values(ITEMS).filter(i => i.kind === 'pet' && itemUnlocked(i.id) && !i.pack.hidden).slice(0, 80).map(i => ({ id: i.id, name: wallet.names[i.id] || i.name })),
+    packFiles: unlockedPackFiles, packs: () => PACKS, windows, reactions, twitch, iconPath: path.join(__dirname, '..', 'assets', 'tray.png')
+  });
   // Bitty Hub is the app's front door. Starting with Windows stays quiet: just the buddies and the tray.
   if (!LAUNCHED_AT_LOGIN) setTimeout(() => openHub(), 1200);
 

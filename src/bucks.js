@@ -162,4 +162,4 @@ function view(w) {
   };
 }
 
-module.exports = { normalise, balance, minute, event, dailyGift, buy, friendMinute, setName, merge, view, level, dayKey, CATALOGUE, ITEM, DAILY_CAP, LEVELS, LEVEL_NAMES };
+module.exports = { normalise, balance, add, minute, event, dailyGift, buy, friendMinute, setName, merge, view, level, dayKey, CATALOGUE, ITEM, DAILY_CAP, LEVELS, LEVEL_NAMES };

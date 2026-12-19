@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:">
+  <title>Bitty Stream overlay</title>
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; }
+    body.preview { background: repeating-conic-gradient(#2A3050 0% 25%, #232842 0% 50%) 0 0 / 32px 32px; }
+    canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; image-rendering: pixelated; }
+  </style>
+</head>
+<body>
+  <canvas id="c" aria-hidden="true"></canvas>
+  <script src="/js/pixel.js"></script>
+  <script src="/js/skin.js"></script>
+  <script src="/overlay.js"></script>
+</body>
+</html>

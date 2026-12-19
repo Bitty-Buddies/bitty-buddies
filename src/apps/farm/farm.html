@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self' data:">
+  <title>Bitty Farm</title>
+  <style>
+    :root { --ink: #14182A; --deck: #1C2238; --raised: #262E4A; --line: #333D5E; --text: #DDE4F3; --muted: #8E99B8; --grass: #6FCF4A; --gold: #F2C14E; --berry: #FF6B8B; }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ink); color: var(--text); font: 13px/1.4 "Segoe UI", system-ui, sans-serif; user-select: none; }
+    button { font: inherit; color: inherit; cursor: pointer; border: 0; }
+    button:focus-visible { outline: 2px solid #66C2FF; outline-offset: 1px; }
+    .bar { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 6px 0 10px; background: var(--deck); -webkit-app-region: drag; }
+    .bar b { color: #fff; font-weight: 800; }
+    .coins { padding: 2px 10px; background: var(--ink); color: var(--gold); font-weight: 800; }
+    .bar .sp { flex: 1; }
+    .bar button { -webkit-app-region: no-drag; min-width: 30px; height: 26px; padding: 0 8px; background: var(--raised); font-weight: 600; }
+    .bar button:hover { background: #313B5E; }
+    .bar button[aria-pressed="true"] { background: #3F8F26; color: #fff; }
+    #scene { display: block; width: 100%; height: 150px; image-rendering: pixelated; cursor: pointer; }
+    .tools { display: flex; align-items: center; gap: 5px; height: 52px; padding: 0 8px; background: var(--deck); }
+    .seed { width: 44px; height: 40px; background: var(--raised); display: grid; place-items: center; position: relative; }
+    .seed canvas { width: 30px; height: 30px; image-rendering: pixelated; }
+    .seed[aria-pressed="true"] { box-shadow: inset 0 0 0 3px var(--grass); }
+    .seed:disabled { opacity: .35; cursor: default; }
+    .seed .c { position: absolute; right: 2px; bottom: 0; font-size: 10px; font-weight: 800; color: var(--gold); }
+    .tools .sp { flex: 1; }
+    .act { height: 36px; padding: 0 12px; background: var(--raised); font-weight: 700; }
+    .act.go { background: var(--grass); color: #0F2208; }
+    .act:hover { filter: brightness(1.1); }
+    #tip { position: fixed; z-index: 5; padding: 4px 8px; background: var(--ink); border: 1px solid var(--line); color: #fff; pointer-events: none; font-size: 12px; white-space: nowrap; }
+    #toast { position: fixed; left: 50%; top: 40px; transform: translateX(-50%); z-index: 6; padding: 6px 12px; background: var(--ink); border-left: 4px solid var(--grass); color: #fff; font-weight: 600; }
+    #toast.bad { border-left-color: var(--berry); }
+    /* shop */
+    #shop { position: fixed; inset: 34px 0 0 0; z-index: 4; background: var(--ink); display: flex; flex-direction: column; }
+    .tabs { display: flex; gap: 4px; padding: 8px 10px 0; }
+    .tabs button { padding: 7px 12px; background: var(--deck); color: var(--muted); font-weight: 700; }
+    .tabs button[aria-selected="true"] { background: var(--raised); color: #fff; box-shadow: inset 0 -3px 0 var(--grass); }
+    .pane { flex: 1; overflow: auto; padding: 10px; display: grid; gap: 8px; align-content: start; }
+    .row { display: flex; align-items: center; gap: 10px; padding: 10px; background: var(--deck); }
+    .row .grow { flex: 1; min-width: 0; }
+    .row b { color: #fff; display: block; }
+    .row small { color: var(--muted); }
+    .row canvas { width: 40px; height: 40px; image-rendering: pixelated; background: #A8DEF7; }
+    .lvl { display: flex; gap: 3px; margin-top: 4px; } .lvl i { width: 14px; height: 6px; background: var(--line); } .lvl i.on { background: var(--gold); }
+    select { height: 34px; background: var(--deck); color: #fff; border: 1px solid var(--line); font: inherit; padding: 0 6px; }
+    @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+  </style>
+</head>
+<body>
+  <div class="bar">
+    <b>Bitty Farm</b><span class="coins" id="coins" aria-live="polite">0 coins</span>
+    <span class="sp"></span>
+    <button type="button" id="shopBtn" aria-expanded="false">Shop</button>
+    <button type="button" id="pinBtn" aria-pressed="true" title="Keep the farm on top of other windows">Pin</button>
+    <button type="button" id="minBtn" aria-label="Minimise" title="Minimise">–</button>
+    <button type="button" id="closeBtn" aria-label="Close the farm (it keeps growing)" title="Close (crops keep growing)">✕</button>
+  </div>
+  <canvas id="scene" width="260" height="50" aria-label="Your farm. Click a plot to plant or pick."></canvas>
+  <div class="tools">
+    <div id="seeds" role="group" aria-label="Seeds" style="display:flex;gap:5px"></div>
+    <span class="sp"></span>
+    <button class="act" type="button" id="plantAll">Plant all</button>
+    <button class="act go" type="button" id="pickAll">Pick all</button>
+  </div>
+  <div id="shop" hidden>
+    <div class="tabs" role="tablist">
+      <button role="tab" type="button" data-tab="up" aria-selected="true">Upgrades</button>
+      <button role="tab" type="button" data-tab="hands" aria-selected="false">Farmhands</button>
+      <button role="tab" type="button" data-tab="seeds" aria-selected="false">Seeds</button>
+    </div>
+    <div class="pane" id="pane"></div>
+  </div>
+  <div id="tip" hidden></div>
+  <div id="toast" role="status" hidden></div>
+  <script src="../../shared/pixel.js"></script>
+  <script src="../../shared/skin.js"></script>
+  <script src="logic.js"></script>
+  <script src="farm.js"></script>
+</body>
+</html>

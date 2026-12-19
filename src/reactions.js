@@ -59,4 +59,4 @@ function nowPlaying() {
   return null;
 }
 
-module.exports = { nowPlaying, start, supported: () => windows.supported(), _test: { isMusic, isGame } };
+module.exports = { nowPlaying, start, supported: () => windows.supported(), isGame, _test: { isMusic, isGame } };

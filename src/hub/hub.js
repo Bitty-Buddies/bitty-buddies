@@ -197,9 +197,58 @@
     pokescan: { name: 'PokeScan', tag: 'Scan your cards (or a whole shelf) and see what they’re worth.', bg: 'linear-gradient(120deg,#2B2F6B,#6B2B5A)', ic: '🃏' },
     parcels: { name: 'Parcels', tag: 'Track your parcels and keep proof of delivery in one place.', bg: 'linear-gradient(120deg,#1F3A2E,#3A5A2A)', ic: '📦' }
   };
+  // ---------- the new apps (Farm, Focus, Stream) ----------
+  const APPS = {
+    farm: { name: 'Bitty Farm', tag: 'Grow crops above your taskbar. Hire your buddies as farmhands and they pick for you, even while the app is closed.', bg: 'linear-gradient(180deg,#7CC8F2 0%,#CDEFFB 55%,#6CBE4E 55%,#4E9A33 100%)', art: ['builds/windmill', 'critters/pup', 'critters/kit'],
+      packs: 'Farm packs are coming: seasonal crops, barns, animals and decorations.', play: 'Open the farm' },
+    focus: { name: 'Bitty Focus', tag: 'A focus timer with a buddy who levels up while you work, and gives you a nudge if you wander off to YouTube.', bg: 'linear-gradient(180deg,#2B2F57,#3B3F7A)', art: ['critters/owl', 'critters/pup'],
+      packs: 'Focus packs are coming: cosy desks, themes and relaxing sounds.', play: 'Open Bitty Focus' },
+    stream: { name: 'Bitty Stream', tag: 'Buddies on your Twitch stream. Chatters type !join to walk on screen as a buddy, and subs, raids and bits get alerts.', bg: 'linear-gradient(120deg,#3A2470,#6441A5)', art: ['critters/fox', 'critters/frog', 'critters/duck'],
+      packs: 'Stream packs are coming: more avatars for your chat and new alert styles.', play: 'Set up the overlay' }
+  };
+  function cartLines() {
+    const A = S.apps; if (!A) return;
+    const set = (id, t) => { const e = $(id); if (e) e.textContent = t; };
+    set('cart-farm', A.farm.ready ? `${A.farm.ready} ready to pick` : A.farm.used ? `${A.farm.coins.toLocaleString('en-GB')} coins` : 'New · idle farm game');
+    set('cart-focus', A.focus.running === 'focus' ? 'Focusing now' : A.focus.running ? 'On a break' : A.focus.used ? `${A.focus.today} min today` : 'New · focus timer');
+    set('cart-stream', A.stream.twitch === 'connected' ? `Live in ${A.stream.channel}` : A.stream.used ? 'Not connected' : 'New · stream overlay');
+  }
+  function renderApp(page) {
+    const meta = APPS[appId], A = (S.apps || {})[appId] || {};
+    cancelAnimationFrame(hero.raf); hero.cv = null;
+    const h = el('div', 'hero pix'); h.style.background = meta.bg;
+    const art = el('div'); art.style.cssText = 'position:absolute;right:6%;bottom:96px;display:flex;align-items:flex-end;gap:14px'; art.setAttribute('aria-hidden', 'true');
+    meta.art.forEach((id, i) => art.append(sprite(id, i === 0 && appId === 'farm' ? 140 : 72)));
+    const over = el('div', 'over'); const t = el('div'); t.style.maxWidth = '560px'; t.append(el('h2', null, meta.name), el('div', 'tag', meta.tag));
+    const act = el('div', 'act'); const pb = btn('', 'play pix', () => window.hub.act('app', appId)); pb.append(svg(ICON.play), document.createTextNode(A.open ? 'Show' : meta.play)); act.append(pb);
+    over.append(t, act); h.append(art, over);
+    const chips = el('div', 'chips');
+    const stats = appId === 'farm' ? [['Coins', (A.coins || 0).toLocaleString('en-GB')], ['Plots', `${A.plots || 4} of 12`], ['Ready to pick', String(A.ready || 0)], ['Crops picked', (A.harvests || 0).toLocaleString('en-GB')], ['Farmhands', String(A.hands || 0)]]
+      : appId === 'focus' ? [['Today', `${A.today || 0} min`], ['Streak', `${A.streak || 0} days`], ['Total', `${A.hours || 0} hours`], ['Sessions', String(A.sessions || 0)], ['Buddy level', String(A.level || 1)]]
+      : [['Chat', A.twitch === 'connected' ? `Connected to ${A.channel}` : 'Not connected'], ['Overlay', A.overlays ? 'Open in OBS' : 'Not open yet'], ['On stream now', String(A.live || 0)], ['Chatters joined', String(A.joined || 0)]];
+    for (const [k, v] of stats) { const c = el('span', 'chip pix', k); c.prepend(el('b', null, v)); chips.append(c); }
+    const cols = el('div', 'cols'), main = el('div'), side = el('div');
+    const list = A.ach || [], got = list.filter(a => !a.locked);
+    const ach = el('div', 'card pix'); const ah = el('h3', null, 'Achievements'); ah.append(el('small', null, `${got.length} of ${list.length} unlocked`)); ach.append(ah);
+    const m = el('div', 'meter'); const f = el('span'); f.style.width = `${Math.round(got.length / Math.max(1, list.length) * 100)}%`; m.append(f); ach.append(m);
+    const g = el('div', 'badges');
+    for (const a of [...got, ...list.filter(x => x.locked)]) { const d = el('div', 'badge pix' + (a.locked ? ' locked' : '')); const tt = el('div'); tt.append(el('b', null, a.name), el('span', null, a.desc)); d.append(el('span', 'ic pix', a.icon), tt); g.append(d); }
+    ach.append(g); main.append(ach);
+    const how = el('div', 'card pix'); how.append(el('h3', null, 'How it works'));
+    const steps = appId === 'farm' ? ['Pick a seed at the bottom of the farm and click an empty plot to plant it.', 'Click ripe crops (they sparkle) or press Pick all to sell them for coins.', 'Spend coins in the Shop on more plots, faster crops and better prices.', 'Hire a buddy as a farmhand: each one looks after 4 plots, even while you’re away.', 'Every 50 coins you earn is a Buddy Buck too.']
+      : appId === 'focus' ? ['Add what you’re working on, then press Start focus.', 'Your buddy sits at their desk while you focus, then takes a walk on your break.', 'Wander off to YouTube or a game? Your buddy notices and nudges you back.', 'Every focused minute is XP for your buddy, and each session earns 5 Buddy Bucks.', 'Press Mini for a small timer that stays on top.']
+      : ['Type your Twitch channel and press Connect. You don’t need to sign in.', 'Copy the overlay address into an OBS Browser source (1920 × 1080).', 'Chatters type !join to get a buddy with their name above it.', 'Their chat messages pop up as speech bubbles, and !jump, !dance and !wave work too.', 'Subs, gift subs, raids and bits get their own alerts.'];
+    const ol = el('ol'); ol.style.cssText = 'margin:0;padding-left:20px;display:grid;gap:6px'; for (const x of steps) ol.append(el('li', null, x)); how.append(ol);
+    side.append(how);
+    const pk = el('div', 'card pix'); pk.append(el('h3', null, 'Packs'), el('p', 'muted', meta.packs)); side.append(pk);
+    cols.append(main, side);
+    page.append(h, chips, cols);
+  }
   function renderLibrary() {
     for (const b of document.querySelectorAll('.cart')) b.setAttribute('aria-current', String(b.dataset.app === appId));
+    cartLines();
     const page = $('appPage'); page.textContent = '';
+    if (APPS[appId]) return renderApp(page);
     if (appId !== 'bitty') {
       cancelAnimationFrame(hero.raf); hero.cv = null;
       const o = OTHER[appId];
@@ -264,7 +313,7 @@
   function renderStore() {
     const p = $('storePage'); p.textContent = '';
     const ft = el('div', 'feature pix'); const pic = el('div', 'pic'); pic.append(sprite('builds/windmill', 200));
-    const t = el('div', 'txt'); t.append(el('div', 'muted', 'Featured'), el('h2', null, 'Bitty Buddies'), el('p', 'muted', 'Tiny pixel pets that live on your desktop. Skin buddies, friend visits, streamer mode, monthly events and 32 achievements.'));
+    const t = el('div', 'txt'); t.append(el('div', 'muted', 'Featured'), el('h2', null, 'Bitty Buddies'), el('p', 'muted', 'Tiny pixel pets that live on your desktop. Skin buddies, friend visits, streamer mode, monthly events and 32 achievements. New in Bitty Hub: Bitty Farm, Bitty Focus and Bitty Stream, all free.'));
     const foot = el('div', 'foot'); foot.append(el('span', 'price pix', 'Free'), el('span', 'owned', 'In your library'), btn('Open', 'btn pix', () => { appId = 'bitty'; go('library'); }));
     t.append(foot); ft.append(pic, t); p.append(ft);
     p.append(el('h2', 'sect', 'Packs for Bitty Buddies'));
@@ -279,6 +328,12 @@
       body.append(buy); c.append(art, body); g.append(c);
     }
     p.append(g);
+    for (const [id, a] of Object.entries(APPS)) {
+      const c = el('div', 'card pix'); c.style.marginBottom = '14px';
+      const h3 = el('h3', null, `Packs for ${a.name}`); h3.append(el('small', null, 'Coming soon')); c.append(h3, el('p', 'muted', a.packs));
+      c.append(btn(`Open ${a.name}`, 'btn pix', () => { appId = id; go('library'); }));
+      p.append(c);
+    }
     const help = el('div', 'card pix'); help.append(el('h3', null, 'Already bought a pack?'), el('p', 'muted', 'Redeem your purchase code in the Control Centre under Account and updates. You don’t need an account.'));
     const row = el('div'); row.style.cssText = 'display:flex;gap:10px;flex-wrap:wrap';
     row.append(btn('Redeem a purchase code', 'btn pix', () => window.hub.act('centre', 'redeem')), btn('Spend Buddy Bucks in the Bitty Shop', 'btn pix', () => window.hub.act('centre', 'shop')));

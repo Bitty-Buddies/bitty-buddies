@@ -119,4 +119,19 @@ function listWindows() {
   return out;
 }
 
-module.exports = { supported: () => !!api, pickWindow, moveWindow, release, listWindows };
+// The window in front right now: its title and program (Bitty Focus uses this to spot distractions).
+function foreground() {
+  if (!api) return null;
+  try {
+    const hwnd = api.GetForegroundWindow(); if (!hwnd) return null;
+    const title = Buffer.alloc(512); const n = api.GetWindowTextW(hwnd, title, 256);
+    const pid = [0]; api.GetWindowThreadProcessId(hwnd, pid);
+    if (pid[0] === process.pid) return { title: '', exe: '', own: true };
+    let full = '';
+    const h = api.OpenProcess(0x1000, false, pid[0]);
+    if (h) { const buf = Buffer.alloc(1040), size = [520]; if (api.QueryFullProcessImageNameW(h, 0, buf, size)) full = buf.toString('utf16le', 0, size[0] * 2); api.CloseHandle(h); }
+    return { title: n > 0 ? title.toString('utf16le', 0, n * 2) : '', path: full, exe: full.split('\\').pop().toLowerCase() };
+  } catch { return null; }
+}
+
+module.exports = { supported: () => !!api, pickWindow, moveWindow, release, listWindows, foreground };

@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self' data:; frame-src http://127.0.0.1:*">
+  <title>Bitty Stream</title>
+  <style>
+    :root { --ink: #14182A; --deck: #1C2238; --raised: #262E4A; --line: #333D5E; --text: #DDE4F3; --muted: #8E99B8; --grass: #6FCF4A; --sky: #66C2FF; --gold: #F2C14E; --berry: #FF6B8B; --twitch: #9146FF; }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    html, body { margin: 0; background: var(--ink); color: var(--text); font: 14px/1.45 "Segoe UI", system-ui, sans-serif; }
+    button { font: inherit; color: inherit; cursor: pointer; border: 0; }
+    button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--sky); outline-offset: 2px; }
+    main { max-width: 980px; margin: 0 auto; padding: 18px 20px 30px; display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(280px, 1fr); gap: 16px; align-items: start; }
+    @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+    header { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; }
+    header h1 { margin: 0; font-size: 22px; color: #fff; }
+    .pill { padding: 3px 10px; font-size: 12px; font-weight: 800; background: var(--raised); }
+    .pill.on { background: var(--grass); color: var(--ink); } .pill.wait { background: var(--gold); color: var(--ink); }
+    .card { background: var(--deck); padding: 14px 16px; }
+    .card + .card { margin-top: 16px; }
+    .card h2 { margin: 0 0 10px; font-size: 15px; color: #fff; }
+    .row { display: flex; gap: 8px; align-items: center; }
+    input[type="text"], select, input[type="number"] { height: 38px; background: var(--ink); color: #fff; border: 1px solid var(--line); font: inherit; padding: 0 10px; }
+    input[type="text"] { flex: 1; min-width: 0; }
+    .btn { min-height: 38px; padding: 0 14px; background: var(--raised); font-weight: 700; color: #fff; }
+    .btn:hover { filter: brightness(1.12); }
+    .btn.go { background: var(--twitch); }
+    .btn.ok { background: var(--grass); color: var(--ink); }
+    .url { font-family: Consolas, monospace; font-size: 13px; }
+    ol { margin: 8px 0 0; padding-left: 20px; color: var(--muted); } ol b { color: var(--text); }
+    .prev { position: relative; aspect-ratio: 16 / 9; background: #000; overflow: hidden; }
+    .prev iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+    .opts { display: grid; gap: 8px; }
+    .opts label { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .tests { display: flex; flex-wrap: wrap; gap: 6px; }
+    .who { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--line); }
+    .who:first-child { border-top: 0; } .who b { flex: 1; } .who button { background: none; color: var(--muted); } .who button:hover { color: var(--berry); }
+    .cmds { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 13px; } .cmds code { color: var(--gold); }
+    .muted { color: var(--muted); font-size: 13px; }
+    #toast { position: fixed; right: 16px; bottom: 16px; padding: 8px 12px; background: var(--raised); border-left: 4px solid var(--grass); color: #fff; }
+  </style>
+</head>
+<body>
+  <main>
+    <header><h1>Bitty Stream</h1><span class="pill" id="status">Not connected</span><span class="muted" id="count"></span></header>
+    <div>
+      <section class="card" aria-labelledby="c-h">
+        <h2 id="c-h">Your Twitch channel</h2>
+        <div class="row"><input type="text" id="channel" placeholder="Your channel name or link" aria-label="Twitch channel"><button class="btn go" type="button" id="connect">Connect</button></div>
+        <p class="muted">Bitty Stream only reads your chat. It never posts, and you don't need to sign in to Twitch.</p>
+      </section>
+      <section class="card" aria-labelledby="o-h">
+        <h2 id="o-h">Add it to OBS</h2>
+        <div class="row"><input type="text" class="url" id="url" readonly aria-label="Overlay address"><button class="btn ok" type="button" id="copy">Copy</button></div>
+        <ol>
+          <li>In OBS, add a <b>Browser</b> source.</li>
+          <li>Paste the address above into <b>URL</b>.</li>
+          <li>Set the width to <b>1920</b> and the height to <b>1080</b>.</li>
+          <li>Keep Bitty Hub running while you stream.</li>
+        </ol>
+      </section>
+      <section class="card" aria-labelledby="p-h">
+        <h2 id="p-h">Preview</h2>
+        <div class="prev"><iframe id="prev" title="Overlay preview"></iframe></div>
+        <div class="tests" style="margin-top:10px">
+          <button class="btn" type="button" data-test="join">Test a chatter joining</button>
+          <button class="btn" type="button" data-test="sub">Test a sub</button>
+          <button class="btn" type="button" data-test="raid">Test a raid</button>
+          <button class="btn" type="button" data-test="bits">Test bits</button>
+          <button class="btn" type="button" data-test="party">Party!</button>
+        </div>
+      </section>
+    </div>
+    <div>
+      <section class="card" aria-labelledby="s-h">
+        <h2 id="s-h">Settings</h2>
+        <div class="opts">
+          <label>Chatters can join with !join <input type="checkbox" id="o-join"></label>
+          <label>Show chat in speech bubbles <input type="checkbox" id="o-bubbles"></label>
+          <label>Play commands (!party, !feed, !ball) <input type="checkbox" id="o-plays"></label>
+          <label>Alerts for subs, raids and bits <input type="checkbox" id="o-alerts"></label>
+          <label>Buddy size <select id="o-size"><option value="3">Small</option><option value="4">Medium</option><option value="5">Large</option><option value="6">Huge</option></select></label>
+          <label>Most buddies at once <input type="number" id="o-max" min="5" max="60" style="width:80px"></label>
+          <label>Buddies leave after (minutes quiet) <input type="number" id="o-idle" min="5" max="240" style="width:80px"></label>
+        </div>
+      </section>
+      <section class="card" aria-labelledby="k-h">
+        <h2 id="k-h">Chat commands</h2>
+        <div class="cmds">
+          <code>!join</code><span>Get a buddy on stream</span>
+          <code>!join kit</code><span>Pick which buddy: any you’ve unlocked, including packs you’ve bought and your skin buddies (secret packs never show on stream)</span>
+          <code>!jump  !dance  !wave</code><span>Make your buddy do something</span>
+          <code>!party  !feed  !ball</code><span>Everyone joins in (every 10 seconds at most)</span>
+          <code>!leave</code><span>Send your buddy home</span>
+        </div>
+      </section>
+      <section class="card" aria-labelledby="w-h">
+        <h2 id="w-h">On stream now</h2>
+        <div id="who"></div>
+        <button class="btn" type="button" id="clear" style="margin-top:8px">Send everyone home</button>
+      </section>
+    </div>
+  </main>
+  <div id="toast" role="status" hidden></div>
+  <script src="stream.js"></script>
+</body>
+</html>

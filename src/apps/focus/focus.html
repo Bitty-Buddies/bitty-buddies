@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self' data:">
+  <title>Bitty Focus</title>
+  <style>
+    :root { --ink: #14182A; --deck: #1C2238; --raised: #262E4A; --line: #333D5E; --text: #DDE4F3; --muted: #8E99B8; --grass: #6FCF4A; --sky: #66C2FF; --gold: #F2C14E; --berry: #FF6B8B; --mode: var(--berry); }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    html, body { margin: 0; min-height: 100%; background: var(--ink); color: var(--text); font: 14px/1.45 "Segoe UI", system-ui, sans-serif; }
+    body.break { --mode: var(--grass); } body.ready { --mode: var(--sky); }
+    button { font: inherit; color: inherit; cursor: pointer; border: 0; }
+    button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--sky); outline-offset: 2px; }
+    main { padding: 14px 16px 22px; display: grid; gap: 14px; }
+    .scene { position: relative; height: 150px; background: linear-gradient(180deg, #2B2F57, #3B3F7A); overflow: hidden; }
+    body.break .scene { background: linear-gradient(180deg, #7CC8F2, #CDEFFB 68%, #6CBE4E 68%); }
+    .scene canvas { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
+    .lvl { position: absolute; left: 10px; top: 8px; right: 10px; display: flex; align-items: center; gap: 8px; font-size: 12px; color: #fff; text-shadow: 0 1px 2px #000; }
+    .lvl b { padding: 1px 8px; background: var(--gold); color: var(--ink); text-shadow: none; }
+    .xpbar { flex: 1; height: 6px; background: rgba(0,0,0,.35); } .xpbar span { display: block; height: 100%; background: var(--gold); }
+    .bubble { position: absolute; right: 12px; bottom: 12px; max-width: 70%; padding: 6px 10px; background: #fff; color: var(--ink); font-weight: 700; font-size: 13px; }
+    .timer { text-align: center; }
+    .mode { font-weight: 800; color: var(--mode); letter-spacing: .02em; }
+    .clock { font: 800 64px/1.1 "Segoe UI", system-ui, sans-serif; color: #fff; font-variant-numeric: tabular-nums; }
+    .dots { display: flex; justify-content: center; gap: 6px; margin: 4px 0 10px; } .dots i { width: 10px; height: 10px; background: var(--line); } .dots i.on { background: var(--mode); }
+    .ctl { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; }
+    .btn { min-height: 40px; padding: 0 18px; background: var(--raised); font-weight: 700; color: #fff; }
+    .btn:hover { filter: brightness(1.12); }
+    .btn.go { background: var(--mode); color: var(--ink); }
+    .card { background: var(--deck); padding: 12px 14px; }
+    .card h2 { margin: 0 0 8px; font-size: 15px; color: #fff; display: flex; justify-content: space-between; align-items: baseline; }
+    .card h2 small { color: var(--muted); font-weight: 400; font-size: 12px; }
+    .add { display: flex; gap: 6px; margin-bottom: 6px; }
+    input[type="text"], input[type="number"], select, textarea { background: var(--ink); color: #fff; border: 1px solid var(--line); font: inherit; padding: 6px 8px; }
+    input[type="text"] { flex: 1; min-width: 0; }
+    ul { list-style: none; margin: 0; padding: 0; }
+    .task { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--line); }
+    .task:first-child { border-top: 0; }
+    .task label { flex: 1; display: flex; gap: 8px; align-items: center; cursor: pointer; overflow-wrap: anywhere; }
+    .task.done label span { text-decoration: line-through; color: var(--muted); }
+    .task button { background: none; color: var(--muted); min-width: 28px; min-height: 28px; }
+    .task button:hover { color: var(--berry); }
+    .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }
+    .stat { background: var(--raised); padding: 8px; text-align: center; } .stat b { display: block; color: #fff; font-size: 18px; } .stat span { font-size: 11px; color: var(--muted); }
+    .week { display: flex; align-items: flex-end; gap: 6px; height: 80px; }
+    .week div { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; height: 100%; justify-content: flex-end; font-size: 10px; color: var(--muted); }
+    .week i { width: 100%; background: var(--berry); min-height: 2px; }
+    .set { display: grid; grid-template-columns: 1fr auto; gap: 8px 10px; align-items: center; }
+    .set input[type="number"] { width: 70px; }
+    textarea { width: 100%; min-height: 54px; resize: vertical; }
+    details summary { cursor: pointer; font-weight: 700; color: #fff; }
+    /* mini mode */
+    body.mini main { padding: 6px; gap: 0; }
+    body.mini .card, body.mini .scene, body.mini .dots { display: none; }
+    body.mini .clock { font-size: 40px; }
+    body.mini .btn { min-height: 30px; padding: 0 10px; font-size: 12px; }
+    @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+  </style>
+</head>
+<body class="ready">
+  <main>
+    <div class="scene" id="sceneBox">
+      <canvas id="scene" width="140" height="50" aria-hidden="true"></canvas>
+      <div class="lvl"><b id="lvl">Level 1</b><span id="title"></span><div class="xpbar" aria-hidden="true"><span id="xp"></span></div></div>
+      <div class="bubble" id="bubble" role="status" hidden></div>
+    </div>
+    <section class="timer" aria-labelledby="mode">
+      <div class="mode" id="mode">Ready</div>
+      <div class="clock" id="clock" role="timer" aria-live="off">25:00</div>
+      <div class="dots" id="dots" aria-hidden="true"></div>
+      <div class="ctl">
+        <button class="btn go" type="button" id="start">Start focus</button>
+        <button class="btn" type="button" id="pause" hidden>Pause</button>
+        <button class="btn" type="button" id="skip" hidden>Skip</button>
+        <button class="btn" type="button" id="stop" hidden>Stop</button>
+        <button class="btn" type="button" id="mini" aria-pressed="false" title="A small timer that stays on top">Mini</button>
+      </div>
+    </section>
+    <section class="card" aria-labelledby="t-h">
+      <h2 id="t-h">Tasks <small id="t-count"></small></h2>
+      <div class="add"><input type="text" id="newTask" maxlength="120" placeholder="What are you working on?" aria-label="New task"><button class="btn" type="button" id="addTask">Add</button></div>
+      <ul id="tasks"></ul>
+    </section>
+    <section class="card" aria-labelledby="s-h">
+      <h2 id="s-h">Your focus</h2>
+      <div class="stats">
+        <div class="stat"><b id="st-today">0</b><span>minutes today</span></div>
+        <div class="stat"><b id="st-streak">0</b><span>day streak</span></div>
+        <div class="stat"><b id="st-total">0</b><span>hours in total</span></div>
+      </div>
+      <div class="week" id="week" role="img" aria-label="Minutes focused this week"></div>
+    </section>
+    <section class="card">
+      <details>
+        <summary>Settings</summary>
+        <div class="set" style="margin-top:10px">
+          <label for="fMin">Focus (minutes)</label><input type="number" id="fMin" min="5" max="120">
+          <label for="bMin">Break (minutes)</label><input type="number" id="bMin" min="1" max="30">
+          <label for="lMin">Long break (minutes)</label><input type="number" id="lMin" min="5" max="60">
+          <label for="buddy">Focus buddy <small style="display:block;color:var(--muted)">Any buddy you’ve unlocked in Bitty Buddies</small></label><select id="buddy"></select>
+          <label for="nudges">Nudge me when I get distracted</label><input type="checkbox" id="nudges">
+        </div>
+        <label for="list" style="display:block;margin:10px 0 4px">Distracting sites and apps (comma separated)</label>
+        <textarea id="list"></textarea>
+        <button class="btn" type="button" id="saveSet" style="margin-top:8px">Save settings</button>
+      </details>
+    </section>
+  </main>
+  <script src="../../shared/pixel.js"></script>
+  <script src="../../shared/skin.js"></script>
+  <script src="logic.js"></script>
+  <script src="focus.js"></script>
+</body>
+</html>
