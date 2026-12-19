@@ -407,6 +407,8 @@ function syncAccount({ announce = false } = {}) {
     }
     account.username = data.user ? data.user.username : account.username;
     account.discordLinked = !!(data.user && data.user.discord);
+    account.look = (data.user && data.user.look) || null;            // profile picture and banner (website and Bitty Hub)
+    pushHub();
     saveAccount();
     discordPerkCheck(!!data.discordMember);
     buildTrayMenu();
@@ -478,6 +480,7 @@ function bucksMinute() {
   const out = settings.things.filter(t => itemUnlocked(t.id));
   if (!out.length) return;
   gained(bucks.minute(wallet));
+  settings.minutesUsed = (settings.minutesUsed || 0) + 1;
   const ups = bucks.friendMinute(wallet, out.filter(t => ITEMS[t.id].kind === 'pet').map(t => t.id));
   walletChanged();
   for (const u of ups) {
@@ -655,13 +658,17 @@ ipcMain.handle('centre:do', (_e, what) => {
   else if (what === 'update') checkForUpdates(true);
   else if (what === 'discord') shell.openExternal(DISCORD_INVITE);
   else if (what === 'stream') openStream();
+  else if (what === 'hub') openHub();
+  else if (what === 'tour') { if (shopWin) shopWin.webContents.send('shop:tour'); else openShopWindow('play', { tour: true }); }
+  else if (what === 'toured') { settings.toured = true; saveSettings(); }
   return true;
 });
 let shopWin = null;
 // quiet: show the window without taking focus (used when an advent door opens, so it never interrupts a game or typing).
-function openShopWindow(tab = 'shop', { quiet = false } = {}) {
+function openShopWindow(tab = 'shop', { quiet = false, tour = false } = {}) {
   if (shopWin) {
     shopWin.webContents.send('shop:tab', tab);
+    if (tour) shopWin.webContents.send('shop:tour');
     if (quiet) { if (!shopWin.isVisible() || shopWin.isMinimized()) shopWin.showInactive(); }
     else { shopWin.show(); shopWin.focus(); }
     return;
@@ -671,7 +678,7 @@ function openShopWindow(tab = 'shop', { quiet = false } = {}) {
     fullscreenable: false, title: 'Bitty Buddies', show: false, autoHideMenuBar: true, backgroundColor: '#8FCBF0',
     webPreferences: { preload: path.join(__dirname, 'shop-window', 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true }
   });
-  shopWin.loadFile(path.join(__dirname, 'shop-window', 'shop.html'), { query: { tab } });
+  shopWin.loadFile(path.join(__dirname, 'shop-window', 'shop.html'), { query: tour ? { tab, tour: '1' } : { tab } });
   shopWin.once('ready-to-show', () => (quiet ? shopWin.showInactive() : shopWin.show()));
   shopWin.on('closed', () => { shopWin = null; });
 }
@@ -870,6 +877,7 @@ function buildTrayMenu() {
   const menu = Menu.buildFromTemplate([
     { label: `Bitty Buddies v${app.getVersion()}${testerOn() ? ' · testing' : ''}`, enabled: false },
     { label: 'Open Bitty Buddies…', click: () => openShopWindow('play') },
+    { label: 'Open Bitty Hub…', click: () => openHub() },
     { type: 'separator' },
     { label: 'Spawn', submenu: spawnMenu('pet') },
     { label: 'Build', submenu: spawnMenu('build') },
@@ -1018,7 +1026,9 @@ function ach(id) {
   settings.achievements = settings.achievements || {};
   if (settings.achievements[id]) return;
   settings.achievements[id] = new Date().toISOString();
+  logActivity(`You unlocked ${a.name}`);
   saveSettings();
+  pushHub();
   if (Notification.isSupported() && settings.buddyNews !== false) {
     const n = new Notification({ title: `🏆 Achievement: ${a.name}`, body: a.desc, icon: path.join(__dirname, '..', 'assets', 'tray.png') });
     n.on('click', () => openShopWindow('achievements'));
@@ -1147,8 +1157,8 @@ async function refreshFriends() {
   const cards = await fetchCards();
   if (cards) { friendCards = cards; pushCentre(); }
 }
-function startVisit(code, { manual = false } = {}) {
-  const card = friendCards[code];
+function startVisit(code, { manual = false, card: given = null, invited = false } = {}) {
+  const card = given || friendCards[code];
   if (!card || !win || settings.hidden) return false;
   const packId = card.id.split('/')[0];
   const pk = PACKS.find(p => p.id === packId && !p.hidden);
@@ -1158,8 +1168,9 @@ function startVisit(code, { manual = false } = {}) {
   saveSettings();
   send('visit', { card, file: pk ? pk.file : null });
   if (!manual && Notification.isSupported() && settings.buddyNews !== false) {
-    new Notification({ title: `👋 ${card.name} came to visit!`, body: `${card.by}'s buddy dropped by with a gift.`, icon: path.join(__dirname, '..', 'assets', 'tray.png') }).show();
+    new Notification({ title: `👋 ${card.name} came to visit!`, body: invited ? `${card.by} sent their buddy over with a gift.` : `${card.by}'s buddy dropped by with a gift.`, icon: path.join(__dirname, '..', 'assets', 'tray.png') }).show();
   }
+  logActivity(`${card.by}'s ${card.name} came to visit`);
   pushCentre();
   return true;
 }
@@ -1297,6 +1308,147 @@ ipcMain.handle('skins:do', async (_e, { what, value } = {}) => {
   return { ok: true, state: shopState() };
 });
 
+
+// ======================= 1.4.3: Bitty Hub =======================
+// A launcher-style window: your library (with Bitty Buddies' achievements), the store, friends with chat,
+// "now playing" and pet invites, and your profile. Chat, presence and invites go through our server, and only
+// between mutual friends (you've both added each other's friend code).
+const SOCIAL_API = ACCOUNT_API ? `${ACCOUNT_API}/social` : '';
+let hubWin = null, social = { friends: {}, last: 0, ok: false };
+function logActivity(text) {
+  settings.activity = [{ text, at: new Date().toISOString() }, ...(settings.activity || [])].slice(0, 30);
+}
+const myName = () => settings.friendName || (account && account.username) || 'A friend';
+async function socialPost(route, body) {
+  const me = await friendCode();
+  if (!me || !SOCIAL_API) throw new Error('Friends aren’t available right now. Check you’re online.');
+  const res = await net.fetch(`${SOCIAL_API}/${route}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: me.code, secret: me.secret, ...body }) });
+  const d = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(d.error || 'The friends server said no.');
+  return d;
+}
+let syncing2 = false;
+async function socialSync() {
+  if (syncing2) return;
+  syncing2 = true;
+  try {
+    const share = settings.sharePresence !== false;
+    const now = share ? (reactions.nowPlaying() || { kind: 'app', title: 'Bitty Buddies' }) : null;
+    const d = await socialPost('sync', { name: myName(), friends: settings.friends || [], now, share, since: settings.chatSince || 0, badges: myBadges() });
+    social = { friends: d.friends || {}, ok: true };
+    settings.chats = settings.chats || {};
+    const me = settings.friend && settings.friend.code;
+    let fresh = 0, from = null;
+    for (const m of d.msgs || []) {
+      const other = m.a === me ? m.b : m.a;
+      const list = settings.chats[other] = settings.chats[other] || [];
+      if (list.some(x => x.id === m.id)) continue;
+      list.push({ id: m.id, me: m.a === me, text: m.text, at: m.at });
+      if (list.length > 200) list.splice(0, list.length - 200);
+      if (m.a !== me) { fresh++; from = other; settings.unread = settings.unread || {}; settings.unread[other] = (settings.unread[other] || 0) + 1; }
+    }
+    settings.chatSince = Math.max(settings.chatSince || 0, ...(d.msgs || []).map(m => m.id));
+    if (fresh && (!hubWin || !hubWin.isFocused()) && Notification.isSupported()) {
+      const who = (social.friends[from] && social.friends[from].name) || 'A friend';
+      const last = settings.chats[from][settings.chats[from].length - 1];
+      const n = new Notification({ title: `💬 ${who}`, body: last ? last.text : 'Sent you a message', icon: path.join(__dirname, '..', 'assets', 'tray.png') });
+      n.on('click', () => openHub({ chat: from }));
+      n.show();
+    }
+    for (const inv of d.invites || []) startVisit(inv.from, { card: inv.card, invited: true });
+    if (fresh || (d.msgs || []).length) saveSettings();
+    pushHub();
+  } catch { social.ok = false; pushHub(); }
+  finally { syncing2 = false; }
+}
+// Achievement badges friends can see: the count and the 3 most recent.
+function myBadges() {
+  const got = achievements.view(settings.achievements || {}).filter(a => !a.locked).sort((a, b) => (b.at || 0) - (a.at || 0));
+  return { n: got.length, show: got.slice(0, 3).map(a => a.id) };
+}
+function badgeView(b) {
+  if (!b) return null;
+  const all = achievements.LIST || achievements.list || [];
+  return { n: b.n || 0, show: (b.show || []).map(id => all.find(a => a.id === id)).filter(Boolean).map(a => ({ id: a.id, icon: a.icon, name: a.name })) };
+}
+function hubState() {
+  const fr = (settings.friends || []).map(code => {
+    const sv = social.friends[code] || {}, card = friendCards[code];
+    return { code, name: sv.name || (card && card.by) || code, mutual: !!sv.mutual, online: !!sv.online, now: sv.now || null, seen: sv.seen || null,
+      buddy: card ? { id: card.id, name: card.name } : null, badges: badgeView(sv.badges), unread: (settings.unread || {})[code] || 0, chat: (settings.chats || {})[code] || [] };
+  });
+  const earned = Object.values(wallet.earned || {}).reduce((a, b) => a + (Number(b) || 0), 0);
+  return {
+    me: { name: myName(), code: settings.friend ? settings.friend.code : '', signedIn: !!account, look: (account && account.look) || settings.localLook || null, username: account ? account.username : '', share: settings.sharePresence !== false, now: settings.sharePresence === false ? null : reactions.nowPlaying() },
+    version: app.getVersion(), ready: readyVersion, online: social.ok,
+    bitty: { hours: Math.round((settings.minutesUsed || 0) / 6) / 10, days: settings.daysUsed || 0, live: live.length, earned, balance: bucks.balance(wallet) },
+    achievements: achievements.view(settings.achievements || {}),
+    packs: PAID_PACKS.filter(p => p.url).map(p => ({ id: p.id, name: p.name, price: p.price, blurb: p.blurb, owned: paidOwned(p) })),
+    friends: fr, activity: settings.activity || [],
+    visitor: visitorId(), pets: Object.values(ITEMS).filter(i => i.kind === 'pet' && itemUnlocked(i.id) && !i.pack.hidden).slice(0, 60).map(i => ({ id: i.id, name: wallet.names[i.id] || i.name })),
+    skins: settings.skins || [], packFiles: unlockedPackFiles()
+  };
+}
+let hubPushT = null;
+function pushHub() {
+  if (!hubWin || hubPushT) return;
+  hubPushT = setTimeout(() => { hubPushT = null; if (hubWin && !hubWin.isDestroyed()) hubWin.webContents.send('hub:update', hubState()); }, 200);
+}
+function openHub({ chat = null } = {}) {
+  if (hubWin) { hubWin.show(); hubWin.focus(); if (chat) hubWin.webContents.send('hub:chat', chat); return; }
+  hubWin = new BrowserWindow({
+    width: 1280, height: 820, minWidth: 900, minHeight: 600, title: 'Bitty Hub', autoHideMenuBar: true, show: false, backgroundColor: '#1B2130',
+    webPreferences: { preload: path.join(__dirname, 'hub', 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true }
+  });
+  hubWin.loadFile(path.join(__dirname, 'hub', 'hub.html'), { query: chat ? { chat } : {} });
+  hubWin.once('ready-to-show', () => hubWin.show());
+  hubWin.on('focus', () => socialSync());
+  hubWin.on('closed', () => { hubWin = null; });
+  socialSync();
+}
+ipcMain.handle('hub:state', () => hubState());
+ipcMain.handle('hub:do', async (_e, { what, value, to } = {}) => {
+  const v = typeof value === 'object' ? '' : String(value ?? '').trim(), dest = String(to || '');
+  try {
+    if (what === 'send') {
+      if (!v) return { error: 'Type a message first.' };
+      const d = await socialPost('send', { to: dest, text: v.slice(0, 500) });
+      settings.chats = settings.chats || {};
+      (settings.chats[dest] = settings.chats[dest] || []).push({ id: d.id, me: true, text: v.slice(0, 500), at: Date.now() });
+      saveSettings(); socialSync();
+      return { ok: true, state: hubState() };
+    }
+    if (what === 'invite') {
+      const card = myCard();
+      await socialPost('invite', { to: dest, card });
+      const who = (social.friends[dest] && social.friends[dest].name) || 'your friend';
+      logActivity(`You sent ${card.name} to visit ${who}`); saveSettings();
+      return { ok: true, message: `${card.name} is on the way to ${who}'s desktop!`, state: hubState() };
+    }
+    if (what === 'read') { if (settings.unread) { delete settings.unread[dest]; saveSettings(); } return { ok: true, state: hubState() }; }
+    if (what === 'share') { settings.sharePresence = !!value; saveSettings(); socialSync(); return { ok: true, state: hubState() }; }
+    if (what === 'call') return { error: 'Voice calls are coming in a later version.' };
+    if (what === 'centre') { openShopWindow(['play', 'spawn', 'shop', 'packs', 'achievements', 'friends', 'settings', 'account'].includes(v) ? v : 'play'); return { ok: true }; }
+    if (what === 'pack') { const p = PAID_PACKS.find(x => x.id === v && x.url); if (p) shell.openExternal(p.url); return { ok: true }; }
+    if (what === 'update') { checkForUpdates(true); return { ok: true }; }
+    if (what === 'restart') { if (readyVersion) setImmediate(() => installUpdate()); return { ok: true }; }
+    if (what === 'show') { if (settings.hidden) SETTERS.hidden(false); saveSettings(); return { ok: true, message: 'Your buddies are out on your desktop.' }; }
+    if (what === 'sync') { await socialSync(); return { ok: true, state: hubState() }; }
+    if (what === 'look') {   // profile picture and banner: saved to your account, so the website shows the same
+      const look = value && typeof value === 'object' ? value : {};
+      const body = { pet: typeof look.pet === 'string' ? look.pet : undefined, bg: look.bg, banner: look.banner, useDiscord: false };
+      if (!account || !ACCOUNT_API) { settings.localLook = { pet: body.pet, bg: body.bg, banner: body.banner }; saveSettings(); return { ok: true, message: 'Saved on this PC. Sign in to show it on your website profile too.', state: hubState() }; }
+      const res = await net.fetch(`${ACCOUNT_API}/account/look`, { method: 'POST', headers: { authorization: `Bearer ${account.token}`, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) return { error: d.error || 'Couldn’t save your profile.', state: hubState() };
+      account.look = (d.user && d.user.look) || body; saveAccount();
+      return { ok: true, message: 'Profile saved. It shows on your website profile too.', state: hubState() };
+    }
+    if (what === 'signin') { openSignInWindow(); return { ok: true }; }
+  } catch (e) { return { error: e.message, state: hubState() }; }
+  return { ok: true, state: hubState() };
+});
+
 // ---------- lifecycle ----------
 // Security: every window only shows our own pages. Links to websites open in the real browser,
 // nothing can navigate a window somewhere unexpected, and no page gets camera, mic or other permissions.
@@ -1373,6 +1525,11 @@ app.whenReady().then(() => {
   setInterval(() => { pushCard(); refreshFriends().then(maybeVisit); }, 15 * 60 * 1000);
   reactions.start(() => settings.reactions !== false && !settings.hidden && !!win, send);
   setTimeout(achTick, 20000);
+  // Bitty Hub: friends' presence, messages and pet invites. Every 15 seconds while the Hub is open, else every minute.
+  setTimeout(socialSync, 25000);
+  setInterval(() => { if (hubWin || Date.now() % 60000 < 15000) socialSync(); }, 15000);
+  // First time Bitty Buddies runs: open the Control Centre with the tour.
+  if (!hadSettings && !settings.toured) setTimeout(() => openShopWindow('play', { tour: true }), 4000);
   setInterval(achTick, 60 * 1000);
 
   // Count this PC once per day/week/month it's used (checked hourly so long sessions roll over).

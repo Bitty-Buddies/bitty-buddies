@@ -16,5 +16,6 @@ contextBridge.exposeInMainWorld('shop', {
   skins: (what, value) => ipcRenderer.invoke('skins:do', { what: String(what), value: value == null ? '' : String(value) }),
   stream: (what, value) => ipcRenderer.invoke('stream:do', { what: String(what), value: value == null ? '' : String(value) }),
   onUpdate: fn => ipcRenderer.on('shop:update', (_e, s) => fn(s)),
-  onTab: fn => ipcRenderer.on('shop:tab', (_e, t) => fn(t))
+  onTab: fn => ipcRenderer.on('shop:tab', (_e, t) => fn(t)),
+  onTour: fn => ipcRenderer.on('shop:tour', () => fn())
 });

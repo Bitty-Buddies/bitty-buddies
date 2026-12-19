@@ -1,0 +1,432 @@
+// Bitty Hub: library, store, community and profile, plus a docked friends list with chat, "now playing", badges and pet invites.
+(() => {
+  const PX = window.BBPixel, $ = id => document.getElementById(id);
+  const REG = {};
+  const RM = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let S = null, view = 'library', appId = 'bitty', chatWith = null, editing = false, draft = null, toastT = 0, allAch = false;
+  let narrow = window.innerWidth < 1150, dockOpen = !narrow;
+
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const btn = (label, cls, fn) => { const b = el('button', cls || 'btn', label); b.type = 'button'; b.onclick = fn; return b; };
+  const svg = d => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', d); s.append(p); return s; };
+  const ICON = {
+    x: 'M6 6l12 12M18 6L6 18', back: 'M15 5l-7 7 7 7', play: 'M7 4l13 8-13 8z',
+    call: 'M5 4h4l2 5-3 2a11 11 0 0 0 5 5l2-3 5 2v4a2 2 0 0 1-2 2A17 17 0 0 1 3 6a2 2 0 0 1 2-2z',
+    paw: 'M8 10a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM16 10a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM5 14a2 2 0 1 0 0-3M19 14a2 2 0 1 0 0-3M12 13c-3 0-5 3-5 5s2 2 5 2 5 0 5-2-2-5-5-5z'
+  };
+  const iconBtn = (label, d, fn, cls) => { const b = btn('', cls || 'btn icon', fn); b.append(svg(d)); b.setAttribute('aria-label', label); b.title = label; return b; };
+  function toast(msg, bad) { const t = $('toast'); t.textContent = msg; t.style.borderLeftColor = bad ? 'var(--berry)' : ''; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 4200); }
+  const result = r => { if (r && r.state) { S = r.state; render(); } if (r && (r.error || r.message)) toast(r.error || r.message, !!r.error); return r; };
+  // friends:do answers with the Control Centre's state, so refresh the Hub's own state afterwards.
+  const fr = async (what, value) => { const r = await window.hub.friends(what, value); if (r && (r.error || r.message)) toast(r.error || r.message, !!r.error); result(await window.hub.act('sync')); return r; };
+
+  // ---------- sprites ----------
+  function loadScript(src) { return new Promise(res => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = res; document.body.appendChild(s); }); }
+  async function loadPacks(files) {
+    for (const f of files) await loadScript('../packs/' + f);
+    for (const pack of window.BBPacks || []) for (const [k, item] of Object.entries(pack.items)) REG[`${pack.id}/${k}`] = PX.withDefaults(item);
+  }
+  const GRID = new Map();
+  function grid(id, pose = 'idle', frame = 0) {
+    const key = `${id}|${pose}|${frame}`;
+    if (GRID.has(key)) return GRID.get(key);
+    const def = REG[id] || REG['critters/pup']; if (!def) return null;
+    let g; try { g = PX.drawItem(def, { pose, frame, blink: false, power: 'on', net: true }); } catch { g = PX.drawItem(def, { pose: 'idle', frame: 0, blink: false, power: 'on', net: true }); }
+    const cv = document.createElement('canvas'); cv.width = def.w; cv.height = def.h;
+    const c = cv.getContext('2d');
+    g.forEach((row, y) => row.forEach((col, x) => { if (col) { c.fillStyle = col; c.fillRect(x, y, 1, 1); } }));
+    const out = { cv, def }; GRID.set(key, out); return out;
+  }
+  function draw(cv, id) {
+    const g = grid(id); if (!g) return cv;
+    cv.width = g.def.w; cv.height = g.def.h; const c = cv.getContext('2d'); c.clearRect(0, 0, cv.width, cv.height); c.drawImage(g.cv, 0, 0);
+    return cv;
+  }
+  const sprite = (id, size) => { const cv = el('canvas'); draw(cv, id); if (size) { cv.style.width = size + 'px'; cv.style.height = size + 'px'; } cv.setAttribute('aria-hidden', 'true'); return cv; };
+  function avatar(look, size, pres) {
+    const a = el('span', 'ava' + (pres ? '' : ' pix')); a.style.width = a.style.height = size + 'px';
+    a.style.background = (look && look.bg) || '#A8DEF7';
+    a.append(sprite((look && look.pet) || 'critters/pup', Math.round(size * 0.78)));
+    if (pres) { a.style.overflow = 'visible'; a.append(el('span', 'pd ' + pres)); }
+    return a;
+  }
+  const friendLook = f => ({ pet: f.buddy && REG[f.buddy.id] ? f.buddy.id : 'critters/pup', bg: '#3A4566' });
+
+  // A small strip of achievement badges: up to 3 icons plus the total.
+  function badgeStrip(b, big) {
+    const s = el('span', 'bstrip' + (big ? ' big' : ''));
+    if (!b || !b.n) return null;
+    for (const a of b.show || []) { const i = el('span', 'bi pix', a.icon); i.title = a.name; i.setAttribute('aria-hidden', 'true'); s.append(i); }
+    const n = el('span', 'bn', `${b.n}`); n.title = `${b.n} achievements`; s.append(n);
+    s.setAttribute('aria-label', `${b.n} achievements${(b.show || []).length ? `, showing ${b.show.map(a => a.name).join(', ')}` : ''}`);
+    s.setAttribute('role', 'img');
+    return s;
+  }
+  function myBadges() {
+    const got = S.achievements.filter(a => !a.locked).sort((a, z) => (z.at || 0) - (a.at || 0));
+    return { n: got.length, show: got.slice(0, 3) };
+  }
+
+  // ---------- presence ----------
+  function presence(f) {
+    if (!f.mutual) return { text: 'Waiting for them to add you back', cls: 'off' };
+    if (!f.online) return { text: f.seen ? `Last online ${ago(f.seen)}` : 'Offline', cls: 'off' };
+    const n = f.now;
+    if (n && n.kind === 'game') return { text: `Playing ${n.title}${n.via ? ` (via ${n.via})` : ''}`, cls: 'game' };
+    if (n && n.kind === 'music') return { text: `♫ ${n.song}${n.artist ? ` by ${n.artist}` : ''}${n.app ? ` on ${n.app}` : ''}`, cls: 'music' };
+    if (n && n.kind === 'app') return { text: `In ${n.title}`, cls: 'on' };
+    return { text: 'Online', cls: 'on' };
+  }
+  function ago(t) { const m = Math.round((Date.now() - t) / 60000); return m < 60 ? `${Math.max(1, m)} min ago` : m < 1440 ? `${Math.round(m / 60)} hours ago` : `${Math.round(m / 1440)} days ago`; }
+
+  // ---------- live hero: your buddies wander across the banner ----------
+  const hero = { cv: null, walkers: [], raf: 0, last: 0 };
+  function setupHero(cv) {
+    hero.cv = cv;
+    const ids = (S.pets || []).map(p => p.id).filter(id => REG[id]);
+    const pick = (ids.length ? ids : ['critters/pup']).slice(0, 6);
+    const same = hero.walkers.length === pick.length && hero.walkers.every((w, i) => w.id === pick[i]);
+    if (!same) hero.walkers = pick.map((id, i) => ({ id, x: 0.04 + i * 0.11 + Math.random() * 0.04, dir: Math.random() < 0.5 ? -1 : 1, speed: 0.025 + Math.random() * 0.03, pose: 'walk', frame: 0, t: Math.random() * 2, ft: 0, depth: i % 3 }));
+    cancelAnimationFrame(hero.raf); hero.last = 0;
+    if (RM.matches) { for (const w of hero.walkers) w.pose = 'idle'; paintHero(); } else hero.raf = requestAnimationFrame(stepHero);
+  }
+  function stepHero(now) {
+    if (!hero.cv || !hero.cv.isConnected) return;
+    const dt = hero.last ? Math.min(0.1, (now - hero.last) / 1000) : 0; hero.last = now;
+    for (const w of hero.walkers) {
+      w.t -= dt; w.ft += dt;
+      if (w.ft > 0.22) { w.ft = 0; w.frame ^= 1; }
+      if (w.t <= 0) { const r = Math.random(); w.pose = r < 0.62 ? 'walk' : r < 0.85 ? 'idle' : 'sit'; w.t = 1.5 + Math.random() * 3.5; if (Math.random() < 0.3) w.dir *= -1; }
+      if (w.pose === 'walk') { w.x += w.dir * w.speed * dt; if (w.x < 0.02) { w.x = 0.02; w.dir = 1; } if (w.x > 0.7) { w.x = 0.7; w.dir = -1; } }
+    }
+    paintHero();
+    hero.raf = requestAnimationFrame(stepHero);
+  }
+  function paintHero() {
+    const cv = hero.cv; if (!cv) return;
+    const W = cv.clientWidth, H = cv.clientHeight; if (!W) return;
+    if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+    const c = cv.getContext('2d'); c.imageSmoothingEnabled = false; c.clearRect(0, 0, W, H);
+    const horizon = Math.round(H * 0.5), scale = 4;
+    c.fillStyle = 'rgba(255,255,255,.85)';
+    for (const [cx, cy, cw] of [[0.12, 0.14, 18], [0.46, 0.08, 26], [0.74, 0.18, 14]]) { const x = Math.round(cx * W), y = Math.round(cy * H); c.fillRect(x, y, cw * scale, 4 * scale); c.fillRect(x + 4 * scale, y - 3 * scale, (cw - 8) * scale, 3 * scale); }
+    const b = REG['builds/windmill'] ? grid('builds/windmill') : null;
+    if (b) { const s = 6; c.drawImage(b.cv, Math.round(W * 0.86 - b.def.w * s / 2), horizon + 10 - b.def.h * s + 2 * s, b.def.w * s, b.def.h * s); }
+    c.fillStyle = '#4E9A33';
+    for (let x = 6; x < W; x += 38) c.fillRect(x, horizon + 6 + ((x * 7) % 18), 8, 4);
+    for (const w of [...hero.walkers].sort((a, z) => a.depth - z.depth)) {
+      const g = grid(w.id, w.pose, w.frame); if (!g) continue;
+      const s = scale + (w.depth === 2 ? 1 : 0), dw = g.def.w * s, dh = g.def.h * s;
+      const x = Math.round(w.x * W), feet = horizon + 16 + w.depth * 10, y = feet - (g.def.feet + 1) * s;
+      c.fillStyle = 'rgba(0,0,0,.18)'; c.fillRect(x + s * 2, feet - s, dw - s * 4, s * 2);
+      c.save(); if (w.dir < 0) { c.translate(x + dw, y); c.scale(-1, 1); c.drawImage(g.cv, 0, 0, dw, dh); } else c.drawImage(g.cv, x, y, dw, dh); c.restore();
+    }
+  }
+  if (RM.addEventListener) RM.addEventListener('change', () => { if (hero.cv) setupHero(hero.cv); });
+  window.addEventListener('resize', () => {
+    const n = window.innerWidth < 1150;
+    if (n !== narrow) { narrow = n; dockOpen = !n; if (S) renderDock(); }
+    layoutDock(); if (RM.matches) paintHero();
+  });
+
+  // ---------- library ----------
+  const OTHER = {
+    pokescan: { name: 'PokeScan', tag: 'Scan your cards (or a whole shelf) and see what they’re worth.', bg: 'linear-gradient(120deg,#2B2F6B,#6B2B5A)', ic: '🃏' },
+    parcels: { name: 'Parcels', tag: 'Track your parcels and keep proof of delivery in one place.', bg: 'linear-gradient(120deg,#1F3A2E,#3A5A2A)', ic: '📦' }
+  };
+  function renderLibrary() {
+    for (const b of document.querySelectorAll('.cart')) b.setAttribute('aria-current', String(b.dataset.app === appId));
+    const page = $('appPage'); page.textContent = '';
+    if (appId !== 'bitty') {
+      cancelAnimationFrame(hero.raf); hero.cv = null;
+      const o = OTHER[appId];
+      const h = el('div', 'hero pix'); h.style.background = o.bg;
+      const big = el('div'); big.style.cssText = 'position:absolute;right:8%;top:40px;font-size:120px;opacity:.5'; big.textContent = o.ic; big.setAttribute('aria-hidden', 'true');
+      const over = el('div', 'over'); const t = el('div'); t.append(el('h2', null, o.name), el('div', 'tag', o.tag));
+      const act = el('div', 'act'); const pb = el('button', 'play pix', 'Coming soon'); pb.type = 'button'; pb.disabled = true; act.append(pb);
+      over.append(t, act); h.append(big, over);
+      const card = el('div', 'card pix'); card.style.marginTop = '18px';
+      card.append(el('h3', null, 'Coming to Bitty Hub'), el('p', 'muted', `${o.name} will install and update from here, with its own achievements and friends.`));
+      page.append(h, card); return;
+    }
+    const got = S.achievements.filter(a => !a.locked);
+    const h = el('div', 'hero pix');
+    const live = el('canvas', 'live'); live.setAttribute('aria-hidden', 'true');
+    const over = el('div', 'over');
+    const title = el('div', 'title'); const ic = avatar({ pet: 'critters/pup', bg: '#A8DEF7' }, 64);
+    const tt = el('div'); tt.append(el('h2', null, 'Bitty Buddies'), el('div', 'tag', `${S.bitty.live} out on your desktop right now`));
+    title.append(ic, tt);
+    const act = el('div', 'act');
+    const play = btn('', 'play pix', async () => result(await window.hub.act('show'))); play.append(svg(ICON.play), document.createTextNode('Play'));
+    act.append(S.ready ? btn(`Restart to update to ${S.ready}`, 'btn go pix', () => window.hub.act('restart')) : btn('Check for updates', 'btn pix', () => { window.hub.act('update'); toast('Checking for updates…'); }), play);
+    over.append(title, act); h.append(live, over);
+    const chips = el('div', 'chips');
+    for (const [k, v] of [['Play time', `${S.bitty.hours} hours`], ['Days used', String(S.bitty.days)], ['Achievements', `${got.length} of ${S.achievements.length}`], ['Buddy Bucks', S.bitty.balance.toLocaleString('en-GB')], ['Version', S.version]]) { const c = el('span', 'chip pix', k); c.prepend(el('b', null, v)); chips.append(c); }
+    const cols = el('div', 'cols'), main = el('div'), side = el('div');
+    const ach = el('div', 'card pix'); const ah = el('h3', null, 'Achievements'); ah.append(el('small', null, `${got.length} of ${S.achievements.length} unlocked`)); ach.append(ah);
+    const m = el('div', 'meter'); const f = el('span'); f.style.width = `${Math.round(got.length / Math.max(1, S.achievements.length) * 100)}%`; m.append(f); ach.append(m);
+    const list = [...got, ...S.achievements.filter(a => a.locked)], shown = allAch ? list : list.slice(0, 8);
+    const g = el('div', 'badges');
+    for (const a of shown) { const d = el('div', 'badge pix' + (a.locked ? ' locked' : '')); const t = el('div'); t.append(el('b', null, a.name), el('span', null, a.desc)); d.append(el('span', 'ic pix', a.icon), t); g.append(d); }
+    ach.append(g);
+    if (list.length > 8) ach.append(btn(allAch ? 'Show fewer' : `Show all ${list.length}`, 'btn more pix', () => { allAch = !allAch; renderLibrary(); }));
+    const fa = el('div', 'card pix'); fa.append(el('h3', null, 'Activity'));
+    const ul = el('ul', 'feed'); for (const a of (S.activity || []).slice(0, 8)) { const li = el('li'); li.append(el('span', 'dot'), el('span', null, a.text)); ul.append(li); }
+    if (!(S.activity || []).length) ul.append(el('li', 'muted', 'Things you and your friends do show here.'));
+    fa.append(ul);
+    main.append(ach, fa);
+    const inv = el('div', 'card pix'); inv.append(el('h3', null, 'Invite a pet over'));
+    const vis = el('div', 'visit'); const vAva = avatar({ pet: S.visitor, bg: '#A8DEF7' }, 64);
+    const sel = el('select'); sel.id = 'visitorPick'; sel.setAttribute('aria-label', 'Who goes visiting');
+    for (const p of S.pets) sel.append(new Option(p.name, p.id));
+    sel.value = S.visitor; sel.onchange = () => fr('visitor', sel.value);
+    const vt = el('div'); vt.style.cssText = 'flex:1;min-width:0'; const lab = el('div', 'muted', 'Who goes visiting'); lab.style.cssText = 'font-size:12px;margin-bottom:4px'; vt.append(lab, sel);
+    vis.append(vAva, vt);
+    const blurb = el('p', 'muted', 'They wave, leave a gift and walk home.'); blurb.style.cssText = 'margin:0 0 6px;font-size:13px';
+    inv.append(vis, blurb);
+    const on = S.friends.filter(x => x.mutual && x.online);
+    for (const f2 of on) { const pr = presence(f2), r = el('div', 'who'); r.append(avatar(friendLook(f2), 32, pr.cls)); const t = el('div', 'grow'); t.append(el('b', null, f2.name), el('span', 'pres ' + pr.cls, pr.text)); r.append(t, btn('Send', 'btn go pix', async () => result(await window.hub.act('invite', '', f2.code)))); inv.append(r); }
+    if (!on.length) inv.append(el('p', 'muted', 'None of your friends are online right now.'));
+    const fu = el('div', 'card pix'); fu.append(el('h3', null, 'Friends who use this'));
+    for (const f2 of S.friends) fu.append(friendRow(f2));
+    if (!S.friends.length) fu.append(el('p', 'muted', 'Add friends with their friend code in the Friends panel.'));
+    side.append(inv, fu);
+    cols.append(main, side);
+    page.append(h, chips, cols);
+    requestAnimationFrame(() => setupHero(live));
+  }
+
+  // ---------- store ----------
+  const PACK_ART = { builds: ['builds/windmill', '#A8DEF7'], fantasy: ['fantasy/wizard', '#3B2F6B'], serverroom: ['serverroom/sysadmin', '#1F2B3A'], outbreak: ['outbreak/shambler', '#3A1F1F'], bundle: ['critters/kit', '#F2C14E'], nightshift: ['nightshift/torch', '#10131F'] };
+  function renderStore() {
+    const p = $('storePage'); p.textContent = '';
+    const ft = el('div', 'feature pix'); const pic = el('div', 'pic'); pic.append(sprite('builds/windmill', 200));
+    const t = el('div', 'txt'); t.append(el('div', 'muted', 'Featured'), el('h2', null, 'Bitty Buddies'), el('p', 'muted', 'Tiny pixel pets that live on your desktop. Skin buddies, friend visits, streamer mode, monthly events and 32 achievements.'));
+    const foot = el('div', 'foot'); foot.append(el('span', 'price pix', 'Free'), el('span', 'owned', 'In your library'), btn('Open', 'btn pix', () => { appId = 'bitty'; go('library'); }));
+    t.append(foot); ft.append(pic, t); p.append(ft);
+    p.append(el('h2', 'sect', 'Packs for Bitty Buddies'));
+    const g = el('div', 'packs');
+    for (const k of S.packs) {
+      const [spr, bg] = PACK_ART[k.id] || ['critters/pup', '#3A4566'];
+      const c = el('div', 'pack pix'); const art = el('div', 'art'); art.style.background = bg; art.append(sprite(spr, 80));
+      const body = el('div', 'body'); body.append(el('b', null, k.name), el('p', null, k.blurb));
+      const buy = el('div', 'buy');
+      if (k.owned) buy.append(el('span', 'owned', 'Owned'), btn('Spawn', 'btn pix', () => window.hub.act('centre', 'spawn')));
+      else buy.append(el('span', 'price pix', k.price), btn('Buy', 'btn go pix', () => { window.hub.act('pack', k.id); toast('Opening the shop in your browser…'); }));
+      body.append(buy); c.append(art, body); g.append(c);
+    }
+    p.append(g);
+    const help = el('div', 'card pix'); help.append(el('h3', null, 'Already bought a pack?'), el('p', 'muted', 'Redeem your purchase code in the Control Centre under Account and updates. You don’t need an account.'));
+    const row = el('div'); row.style.cssText = 'display:flex;gap:10px;flex-wrap:wrap';
+    row.append(btn('Redeem a purchase code', 'btn pix', () => window.hub.act('centre', 'redeem')), btn('Spend Buddy Bucks in the Bitty Shop', 'btn pix', () => window.hub.act('centre', 'shop')));
+    help.append(row); p.append(help);
+  }
+
+  // ---------- community ----------
+  function renderCommunity() {
+    const p = $('commPage'); p.textContent = '';
+    const on = S.friends.filter(f => f.mutual && f.online), rest = S.friends.filter(f => !(f.mutual && f.online));
+    p.append(el('h2', 'sect', on.length ? `Online now (${on.length})` : 'Online now'));
+    const grid = el('div', 'online');
+    for (const f of on) {
+      const pr = presence(f), c = el('div', 'pal pix');
+      const row = el('div', 'row'); const t = el('div'); t.style.cssText = 'flex:1;min-width:0';
+      t.append(el('b', null, f.name), el('span', 'pres ' + pr.cls, pr.cls === 'game' ? 'In a game' : pr.cls === 'music' ? 'Listening' : 'Online'));
+      row.append(avatar(friendLook(f), 44, pr.cls), t); c.append(row);
+      if (f.now) c.append(el('div', 'np pres ' + pr.cls, pr.text));
+      const bs = badgeStrip(f.badges, true); if (bs) c.append(bs);
+      const acts = el('div', 'acts'); acts.append(btn('Message', 'btn pix', () => openChat(f.code)), btn('Send a pet', 'btn go pix', async () => result(await window.hub.act('invite', '', f.code))));
+      c.append(acts); grid.append(c);
+    }
+    if (!on.length) grid.append(el('p', 'muted', S.friends.length ? 'Nobody’s online right now.' : 'No friends yet. Open the Friends panel and add one with their friend code.'));
+    p.append(grid);
+    if (rest.length) { const c = el('div', 'card pix'); c.append(el('h3', null, 'Everyone else')); for (const f of rest) c.append(friendRow(f)); p.append(c); }
+    const a = el('div', 'card pix'); a.style.marginTop = '18px'; a.append(el('h3', null, 'Recent activity'));
+    const ul = el('ul', 'feed'); for (const x of (S.activity || []).slice(0, 12)) { const li = el('li'); li.append(el('span', 'dot'), el('span', null, x.text)); ul.append(li); }
+    if (!(S.activity || []).length) ul.append(el('li', 'muted', 'Nothing yet.'));
+    a.append(ul); p.append(a);
+  }
+
+  // ---------- profile ----------
+  function renderProfile() {
+    const p = $('profPage'); p.textContent = '';
+    const look = (editing && draft) ? draft : (S.me.look || {});
+    const B = window.BBBanners || {};
+    const head = el('div', 'phead pix'); head.style.background = (B[look.banner] || B.meadow || {}).css || '#2E345C';
+    const got = S.achievements.filter(x => !x.locked);
+    const info = el('div'); info.append(el('h1', null, S.me.name), el('div', 'sub', S.me.signedIn ? `Signed in as ${S.me.username}` : 'Not signed in'));
+    const bs = badgeStrip(myBadges(), true); if (bs) info.append(bs); else info.append(el('span', 'lvl pix', 'No badges yet'));
+    head.append(avatar(look, 148), info);
+    head.append(btn(editing ? 'Cancel' : 'Edit profile', 'btn eb pix', () => { editing = !editing; const l = S.me.look || {}; draft = { pet: l.pet || 'critters/pup', bg: l.bg || '#8FCBF0', banner: l.banner || 'meadow' }; render(); }));
+    p.append(head);
+    if (editing) p.append(editor());
+    const cols = el('div', 'cols'), w = el('div'), sd = el('div');
+    const sc = el('div', 'card pix'); const sh = el('h3', null, 'Badges'); sh.append(el('small', null, `${got.length} of ${S.achievements.length}`)); sc.append(sh);
+    const g = el('div', 'badges'); for (const a of [...got].sort((a, z) => (z.at || 0) - (a.at || 0))) { const d = el('div', 'badge pix'); const t = el('div'); t.append(el('b', null, a.name), el('span', null, a.at ? `Unlocked ${new Date(a.at).toLocaleDateString('en-GB')}` : '')); d.append(el('span', 'ic pix', a.icon), t); g.append(d); }
+    if (!got.length) g.append(el('p', 'muted', 'Your first badges show here.'));
+    sc.append(g);
+    const st = el('div', 'card pix'); st.append(el('h3', null, 'Stats'));
+    for (const [k, v] of [['Buddy Bucks earned', S.bitty.earned.toLocaleString('en-GB')], ['Hours with Bitty Buddies', String(S.bitty.hours)], ['Days used', String(S.bitty.days)], ['Friend code', S.me.code || '…']]) { const r = el('div', 'stat'); r.append(el('span', 'muted', k), el('b', null, v)); st.append(r); }
+    w.append(sc, st);
+    const fc = el('div', 'card pix'); const fh = el('h3', null, 'Friends'); fh.append(el('small', null, String(S.friends.length))); fc.append(fh); for (const f of S.friends) fc.append(friendRow(f));
+    if (!S.friends.length) fc.append(el('p', 'muted', 'No friends yet.'));
+    sd.append(fc);
+    cols.append(w, sd); p.append(cols);
+  }
+  function editor() {
+    const e = el('div', 'editor pix');
+    const radio = (b, on, label) => { b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(on)); b.setAttribute('aria-label', label); return b; };
+    e.append(el('b', null, 'Profile picture'));
+    const pets = el('div', 'opts'); pets.setAttribute('role', 'radiogroup'); pets.setAttribute('aria-label', 'Profile picture');
+    for (const pt of S.pets.filter(x => /^(critters|winter|fantasy|serverroom|outbreak)\//.test(x.id)).slice(0, 30)) { const b = radio(btn('', 'pix', () => { draft.pet = pt.id; render(); }), draft.pet === pt.id, pt.name); b.append(sprite(pt.id, 40)); pets.append(b); }
+    e.append(pets, el('b', null, 'Background'));
+    const sw = el('div', 'opts sw'); sw.setAttribute('role', 'radiogroup'); sw.setAttribute('aria-label', 'Background');
+    for (const c of ['#8FCBF0', '#6CBE4E', '#F2A93B', '#E0518E', '#8E5BD8', '#2E345C', '#C8392F', '#EEF3F7', '#2FA58B', '#7C573A']) { const b = radio(btn('', 'pix', () => { draft.bg = c; render(); }), draft.bg === c, `Background ${c}`); b.style.background = c; sw.append(b); }
+    e.append(sw, el('b', null, 'Banner'));
+    const bn = el('div', 'opts bn'); bn.setAttribute('role', 'radiogroup'); bn.setAttribute('aria-label', 'Banner');
+    for (const [id, b0] of Object.entries(window.BBBanners || {})) { const b = radio(btn('', 'pix', () => { draft.banner = id; render(); }), draft.banner === id, b0.name); b.style.background = b0.css; b.title = b0.name; bn.append(b); }
+    e.append(bn);
+    const row = el('div'); row.style.cssText = 'display:flex;gap:12px;align-items:center;flex-wrap:wrap';
+    const note = el('span', 'muted', S.me.signedIn ? 'Saves to your Bitty Buddies account, so your website profile matches.' : 'Sign in (Control Centre → Account) to show it on your website profile too.'); note.style.fontSize = '13px';
+    row.append(btn('Save profile', 'btn go pix', async () => { const r = await window.hub.act('look', draft); if (!r.error) { editing = false; toast(S.me.signedIn ? 'Saved. Your website profile shows it too.' : 'Saved on this PC.'); } result(r); }), note);
+    e.append(row);
+    return e;
+  }
+
+  // ---------- friends dock ----------
+  function friendRow(f) {
+    const pr = presence(f);
+    const r = btn('', 'fr' + (f.online && f.mutual ? '' : ' off'), () => openChat(f.code));
+    r.setAttribute('aria-label', `Chat with ${f.name}: ${pr.text}${f.badges && f.badges.n ? `, ${f.badges.n} achievements` : ''}${f.unread ? `, ${f.unread} new` : ''}`);
+    r.append(avatar(friendLook(f), 36, f.mutual ? pr.cls : 'off'));
+    const t = el('span', 'grow'); const top = el('span', 'frtop'); top.append(el('b', null, f.name));
+    if (f.unread) top.append(el('span', 'unread', String(f.unread)));
+    const bs = badgeStrip(f.badges); if (bs) { bs.removeAttribute('role'); bs.removeAttribute('aria-label'); top.append(bs); }
+    t.append(top, el('span', 'pres ' + pr.cls, pr.text)); r.append(t);
+    return r;
+  }
+  function layoutDock() {
+    const d = $('dock');
+    d.hidden = !dockOpen; d.classList.toggle('float', narrow);
+    $('friendsBtn').setAttribute('aria-expanded', String(dockOpen));
+  }
+  function renderDock() {
+    const d = $('dock');
+    const on = S.friends.filter(f => f.online && f.mutual).length, unread = S.friends.reduce((a, f) => a + (f.unread || 0), 0);
+    const cnt = $('onlineCount'); cnt.hidden = !(on || unread); cnt.textContent = unread ? String(unread) : String(on); cnt.classList.toggle('ok', !unread);
+    $('friendsBtn').setAttribute('aria-label', `Friends: ${on} online${unread ? `, ${unread} new messages` : ''}`);
+    layoutDock();
+    if (!dockOpen) return;
+    if (chatWith) return renderChat();
+    const focusId = document.activeElement && document.activeElement.id;
+    const keep = $('addCode') ? $('addCode').value : '';
+    d.textContent = '';
+    const head = el('div', 'dhead'); head.append(avatar(S.me.look, 42, 'on'));
+    const me = el('div', 'grow'); const top = el('span', 'frtop'); top.append(el('b', null, S.me.name));
+    const mb = badgeStrip(myBadges()); if (mb) top.append(mb);
+    me.append(top, el('span', 'pres', `Friend code ${S.me.code || '…'}`));
+    head.append(me, iconBtn('Close friends', ICON.x, () => { dockOpen = false; render(); }, 'x'));
+    const mine = el('div', 'mine');
+    const np = el('div', 'np-me pix'); const eq = el('span', 'eq pix', S.me.now && S.me.now.kind === 'music' ? '♫' : S.me.now && S.me.now.kind === 'game' ? '🎮' : '•'); eq.setAttribute('aria-hidden', 'true');
+    const npT = el('div'); const lab = el('div', 'muted', 'Friends see'); lab.style.fontSize = '11px'; npT.append(lab);
+    const mp = S.me.share ? (S.me.now ? presence({ mutual: true, online: true, now: S.me.now }) : { text: 'Online', cls: 'on' }) : { text: 'Just “Online” (sharing is off)', cls: 'on' };
+    npT.append(el('span', 'pres ' + mp.cls, mp.text)); np.append(eq, npT);
+    const shr = el('div', 'shr'); shr.append(el('span', null, 'Show what I’m playing and listening to'));
+    const sw = btn('', 'switch', async () => result(await window.hub.act('share', !S.me.share))); sw.setAttribute('role', 'switch'); sw.setAttribute('aria-checked', String(S.me.share)); sw.setAttribute('aria-label', 'Show what I’m playing and listening to'); shr.append(sw);
+    const add = el('div', 'addrow'); const inp = el('input'); inp.type = 'text'; inp.id = 'addCode'; inp.placeholder = 'Friend’s code'; inp.maxLength = 8; inp.value = keep; inp.setAttribute('aria-label', 'Add a friend by their code');
+    const addB = btn('Add', 'btn go pix', async () => { const r = await fr('add', inp.value); if (r && !r.error && $('addCode')) $('addCode').value = ''; });
+    inp.onkeydown = e => { if (e.key === 'Enter') addB.click(); };
+    add.append(inp, addB, btn('Copy mine', 'btn pix', () => fr('copy')));
+    mine.append(np, shr, add);
+    const list = el('div', 'flist');
+    const groups = [['Online', S.friends.filter(f => f.mutual && f.online)], ['Offline', S.friends.filter(f => f.mutual && !f.online)], ['Waiting to add you back', S.friends.filter(f => !f.mutual)]];
+    for (const [name, fs] of groups) { if (!fs.length) continue; list.append(el('div', 'grp', `${name} (${fs.length})`)); for (const f of fs) list.append(friendRow(f)); }
+    if (!S.friends.length) list.append(el('p', 'note', 'No friends yet. Swap friend codes with someone and add each other.'));
+    if (!S.online) list.append(el('p', 'note', 'Can’t reach the friends server right now. Chat and presence come back when you’re online.'));
+    d.append(head, mine, list);
+    if (focusId === 'addCode') { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+  }
+  function openChat(code) {
+    chatWith = code; dockOpen = true;
+    window.hub.act('read', '', code).then(result);
+    render();
+    setTimeout(() => { const i = $('chatInput'); if (i && !i.disabled) i.focus(); }, 30);
+  }
+  function renderChat() {
+    const d = $('dock');
+    const f = S.friends.find(x => x.code === chatWith); if (!f) { chatWith = null; return renderDock(); }
+    const old = $('chatInput'), draftText = old ? old.value : '', hadFocus = !!old && document.activeElement === old;
+    const oldMsgs = d.querySelector('.msgs'), atBottom = !oldMsgs || oldMsgs.scrollTop + oldMsgs.clientHeight >= oldMsgs.scrollHeight - 8;
+    d.textContent = '';
+    const pr = presence(f);
+    const head = el('div', 'dhead');
+    head.append(iconBtn('Back to friends', ICON.back, () => { chatWith = null; render(); }, 'x'), avatar(friendLook(f), 42, f.mutual ? pr.cls : 'off'));
+    const t = el('div', 'grow'); const top = el('span', 'frtop'); top.append(el('b', null, f.name)); const bs = badgeStrip(f.badges); if (bs) top.append(bs);
+    t.append(top, el('span', 'pres ' + pr.cls, pr.text)); head.append(t);
+    head.append(iconBtn('Close friends', ICON.x, () => { chatWith = null; dockOpen = false; render(); }, 'x'));
+    const tools = el('div', 'ctools');
+    const call = btn('', 'btn pix', async () => result(await window.hub.act('call', '', f.code))); call.append(svg(ICON.call), document.createTextNode('Voice call')); call.title = 'Voice calls are coming in a later version';
+    const pet = btn('', 'btn pix', async () => result(await window.hub.act('invite', '', f.code))); pet.append(svg(ICON.paw), document.createTextNode('Send a pet')); pet.disabled = !(f.mutual && f.online);
+    if (pet.disabled) pet.title = `${f.name} needs to be online`;
+    tools.append(call, pet);
+    const msgs = el('div', 'msgs'); msgs.setAttribute('role', 'log'); msgs.setAttribute('aria-label', `Chat with ${f.name}`);
+    for (const m of f.chat) { const b = el('div', 'msg pix' + (m.me ? ' me' : ''), m.text); b.append(el('small', null, `${m.me ? 'You' : f.name} · ${new Date(m.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`)); msgs.append(b); }
+    if (!f.chat.length) msgs.append(el('p', 'note', f.mutual ? `Say hi to ${f.name}!` : `${f.name} needs to add your friend code (${S.me.code}) before you can chat.`));
+    const comp = el('div', 'compose');
+    const inp = el('input'); inp.type = 'text'; inp.id = 'chatInput'; inp.maxLength = 500; inp.placeholder = `Message ${f.name}`; inp.setAttribute('aria-label', `Message ${f.name}`); inp.value = draftText; inp.disabled = !f.mutual;
+    const send = btn('Send', 'btn go pix', async () => { const v = inp.value.trim(); if (!v) return; inp.value = ''; const r = await window.hub.act('send', v, f.code); if (r.error) { if ($('chatInput')) $('chatInput').value = v; toast(r.error, true); } else result(r); });
+    send.disabled = !f.mutual;
+    inp.onkeydown = e => { if (e.key === 'Enter') send.click(); };
+    comp.append(inp, send);
+    const chat = el('div', 'chat'); chat.append(tools, msgs, comp);
+    d.append(head, chat);
+    if (atBottom) msgs.scrollTop = msgs.scrollHeight;
+    if (hadFocus) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+  }
+
+  // ---------- frame ----------
+  const TITLES = { library: 'Library', store: 'Store', community: 'Community', profile: 'Profile' };
+  function go(v) {
+    view = v; if (v !== 'profile') editing = false;
+    for (const b of document.querySelectorAll('.rail [data-view]')) b.setAttribute('aria-current', b.dataset.view === v ? 'page' : 'false');
+    for (const s of document.querySelectorAll('.view')) s.classList.toggle('on', s.id === `v-${v}`);
+    if (v !== 'library') { cancelAnimationFrame(hero.raf); hero.cv = null; }
+    render(true);
+  }
+  function render(full) {
+    if (!S) return;
+    $('pageTitle').textContent = TITLES[view];
+    $('meName').textContent = S.me.name;
+    $('meBucks').textContent = `${S.bitty.balance.toLocaleString('en-GB')} Buddy Bucks`;
+    const ma = $('meAva'); ma.textContent = ''; ma.style.background = (S.me.look && S.me.look.bg) || '#A8DEF7'; ma.append(sprite((S.me.look && S.me.look.pet) || 'critters/pup', 26));
+    const dl = $('downloads'); dl.textContent = S.ready ? `Update ${S.ready} is ready. Restart to install.` : `Bitty Buddies ${S.version} is up to date`; dl.classList.toggle('ready', !!S.ready);
+    // Don't rebuild the page under someone using a picker or typing on it.
+    const busy = !full && document.activeElement && document.activeElement.closest && document.activeElement.closest('.scrollv') && /SELECT|INPUT/.test(document.activeElement.tagName);
+    if (!busy) { if (view === 'library') renderLibrary(); else if (view === 'store') renderStore(); else if (view === 'community') renderCommunity(); else renderProfile(); }
+    renderDock();
+  }
+  for (const b of document.querySelectorAll('.rail [data-view]')) b.onclick = () => go(b.dataset.view);
+  for (const b of document.querySelectorAll('.cart')) b.onclick = () => { appId = b.dataset.app; allAch = false; go('library'); };
+  $('meChip').onclick = () => go('profile');
+  $('friendsBtn').onclick = () => { dockOpen = !dockOpen; if (!dockOpen) chatWith = null; render(); };
+  $('openCentre').onclick = () => window.hub.act('centre', 'play');
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape') return;
+    if (chatWith) { chatWith = null; render(); } else if (narrow && dockOpen) { dockOpen = false; render(); }
+  });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) cancelAnimationFrame(hero.raf); else if (hero.cv && !RM.matches) { hero.last = 0; hero.raf = requestAnimationFrame(stepHero); } });
+  const addSkins = s => { for (const sk of s.skins || []) if (BBSkin.valid(sk.parts)) REG[`skins/${sk.id}`] = PX.withDefaults(BBSkin.makeItem(sk.name, sk.parts)); };
+  window.hub.onUpdate(s => { S = s; addSkins(s); render(); });
+  window.hub.onChat(c => openChat(c));
+
+  window.hub.state().then(async s => {
+    S = s;
+    // The store shows each public pack's art, owned or not (owning still decides what you can spawn).
+    await loadPacks([...new Set(['critters.js', 'builds.js', 'fantasy.js', 'serverroom.js', 'outbreak.js', ...(s.packFiles || [])])]);
+    addSkins(s);
+    draw($('logo'), 'critters/pup'); $('logo').style.cssText = 'width:32px;height:32px';
+    for (const cv of document.querySelectorAll('canvas[data-sprite]')) draw(cv, cv.dataset.sprite);
+    render(true);
+    const c = new URLSearchParams(location.search).get('chat'); if (c) openChat(c);
+  });
+})();

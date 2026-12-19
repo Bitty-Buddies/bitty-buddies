@@ -561,6 +561,54 @@
   window.shop.onTab(showTab);
   window.shop.onUpdate(s => { if (!editing) render(s); else { state = s; $('balance').textContent = String(s.wallet.balance); } });
 
+  // ---------- the tour (first run, or Help → Take the tour) ----------
+  const TOUR = [
+    { t: 'Welcome to Bitty Buddies!', x: 'Your buddies live along the bottom of your screen. Click one to say hi, drag it to pick it up and throw it, and right-click it for its own menu.' },
+    { t: 'Find us by the clock', x: 'Bitty Buddies sits in your system tray, by the clock (look for the little dog; it may be under the ^ arrow). Click it any time to open this window.' },
+    { sel: '[data-tab="play"]', tab: 'play', t: 'Playground', x: 'Start a dance party, throw a ball, drop treats, start a battle or a conga line. Quick spawn brings out favourites in one click.' },
+    { sel: '[data-tab="spawn"]', tab: 'spawn', t: 'Spawn and build', x: 'Every buddy and build you own, with search and a filter for each pack. Up to 40 at once.' },
+    { sel: '[data-tab="onscreen"]', tab: 'onscreen', t: 'On screen now', x: 'Pick any buddy to name them, see their friendship hearts, change their hat or send them home.' },
+    { sel: '.purse', tab: 'shop', t: 'Buddy Bucks and the Bitty Shop', x: 'Buddies earn Buddy Bucks while they\'re out. Spend them on hats, decorations and shop-only buddies. They\'re never sold for money.' },
+    { sel: '[data-tab="packs"]', tab: 'packs', t: 'Packs', x: 'Extra packs add new buddies, builds and plays. Bought one? Redeem the code from your receipt in Account and updates. No account needed.' },
+    { sel: '[data-tab="friends"]', tab: 'friends', t: 'Friends', x: 'Swap friend codes and your buddies visit each other\'s desktops with a gift.' },
+    { sel: '[data-tab="achievements"]', tab: 'achievements', t: 'Achievements', x: '32 to unlock, a few of them secret. Signed in? They show on your website profile too.' },
+    { sel: '#tour-hub', t: 'Bitty Hub', x: 'Your library, store, profile, and friends with chat and "now playing". Send a buddy straight to a friend who\'s online.' },
+    { sel: '[data-tab="settings"]', tab: 'settings', t: 'Settings', x: 'Size, snow, mischief, reactions, the stream window for OBS, and starting with your computer.' },
+    { sel: '#tour-start', t: 'That\'s it!', x: 'You can take this tour again any time from here. Have fun with your buddies!' }
+  ];
+  let tourAt = 0;
+  function tourShow() {
+    const s = TOUR[tourAt];
+    if (s.tab) showTab(s.tab);
+    $('tour').hidden = false;
+    $('tour-step').textContent = `${tourAt + 1} of ${TOUR.length}`;
+    $('tour-title').textContent = s.t; $('tour-text').textContent = s.x;
+    $('tour-back').disabled = tourAt === 0;
+    $('tour-next').textContent = tourAt === TOUR.length - 1 ? 'Done' : 'Next';
+    const ring = $('tour-ring'), card = $('tour-card');
+    const target = s.sel && document.querySelector(s.sel);
+    if (target) {
+      target.scrollIntoView({ block: 'nearest' });
+      const r = target.getBoundingClientRect();
+      Object.assign(ring.style, { left: `${r.left - 6}px`, top: `${r.top - 6}px`, width: `${r.width + 12}px`, height: `${r.height + 12}px`, display: 'block' });
+      const left = Math.min(innerWidth - card.offsetWidth - 12, r.right + 18), top = Math.max(12, Math.min(innerHeight - card.offsetHeight - 12, r.top - 10));
+      Object.assign(card.style, { left: `${left}px`, top: `${top}px` });
+    } else {
+      Object.assign(ring.style, { left: '50%', top: '50%', width: '0px', height: '0px' });
+      Object.assign(card.style, { left: `${(innerWidth - card.offsetWidth) / 2}px`, top: `${(innerHeight - card.offsetHeight) / 2}px` });
+    }
+    $('tour-next').focus();
+  }
+  function tourEnd() { $('tour').hidden = true; window.shop.act('toured'); }
+  function tourStart() { tourAt = 0; tourShow(); }
+  $('tour-next').onclick = () => { if (tourAt >= TOUR.length - 1) return tourEnd(); tourAt++; tourShow(); };
+  $('tour-back').onclick = () => { if (tourAt > 0) { tourAt--; tourShow(); } };
+  $('tour-skip').onclick = tourEnd;
+  $('tour-start').onclick = tourStart;
+  document.addEventListener('keydown', e => { if (!$('tour').hidden && e.key === 'Escape') tourEnd(); });
+  addEventListener('resize', () => { if (!$('tour').hidden) tourShow(); });
+  window.shop.onTour(() => setTimeout(tourStart, 300));
+
   drawCoin($('coin'));
   const firstTab = new URLSearchParams(location.search).get('tab');
   showTab(firstTab || 'play');
@@ -569,5 +617,6 @@
     await loadPacks(files);
     loadSkins(s.skins);
     render(s);
+    if (new URLSearchParams(location.search).get('tour') === '1') setTimeout(tourStart, 500);
   });
 })();

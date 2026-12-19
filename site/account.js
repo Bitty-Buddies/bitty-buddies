@@ -60,6 +60,15 @@
         t.append(bb, d); li.append(i, t); ul.appendChild(li);
       }
       document.getElementById('ach-panel').hidden = false;
+      // Badge strip on the profile card: the 3 most recent and the total, same as in Bitty Hub.
+      const strip = document.getElementById('p-ach'); strip.textContent = '';
+      const recent = Object.keys(got).filter(k => A.BY_ID[k]).sort((x, y) => (got[y] || 0) - (got[x] || 0));
+      if (recent.length) {
+        for (const k of recent.slice(0, 3)) { const i = document.createElement('span'); i.className = 'ach-icon'; i.textContent = A.BY_ID[k].icon; i.title = A.BY_ID[k].name; i.setAttribute('aria-hidden', 'true'); strip.appendChild(i); }
+        const n = document.createElement('span'); n.className = 'ach-n'; n.textContent = String(recent.length); strip.appendChild(n);
+        strip.setAttribute('role', 'img'); strip.setAttribute('aria-label', `${recent.length} achievements, latest: ${recent.slice(0, 3).map(k => A.BY_ID[k].name).join(', ')}`);
+        strip.hidden = false;
+      } else strip.hidden = true;
     }).catch(() => {});
   }
   function render(data) {
@@ -74,6 +83,7 @@
     $('p-name').textContent = u.discord ? u.discord.name : u.username;
     $('p-sub').textContent = `@${u.username}` + (u.created ? ` · joined ${new Date(u.created).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' })}` : '');
     BBAvatar($('p-avatar'), lookOf(u));
+    showBanner(u.look && u.look.banner);
 
     const pb = $('p-badges');
     pb.textContent = '';
@@ -125,22 +135,34 @@
 
   // ---------- picture picker ----------
   const BGS = ['#8FCBF0', '#6CBE4E', '#F2A93B', '#E0518E', '#8E5BD8', '#2E345C', '#C8392F', '#EEF3F7', '#2FA58B', '#7C573A'];
-  const PAID = { fantasy: 'fantasy' };   // pack -> licence pack needed
+  const PAID = { fantasy: 'fantasy', serverroom: 'serverroom', outbreak: 'outbreak' };   // pack -> licence pack needed
   const lookOf = (u, look = u.look || {}) => ({
     username: u.username, pet: look.pet || null, bg: look.bg || null,
     avatar: u.discord && u.discord.avatar && look.useDiscord !== false ? u.discord.avatar : null
   });
   let draft = null;
+  // The banner shows behind the profile card at the top of the account page.
+  function showBanner(id) {
+    const el = $('p-banner'), b = (window.BBBanners || {})[id] || (window.BBBanners || {}).meadow;
+    if (el && b) el.style.background = b.css;
+  }
   function openPicker() {
     const u = current.user;
     const owned = new Set(current.keys.filter(k => !k.revoked).flatMap(k => k.packs));
-    draft = { pet: (u.look && u.look.pet) || null, bg: (u.look && u.look.bg) || BGS[0], useDiscord: !!(u.discord && u.discord.avatar) && !(u.look && u.look.useDiscord === false) };
+    draft = { pet: (u.look && u.look.pet) || null, bg: (u.look && u.look.bg) || BGS[0], banner: (u.look && u.look.banner) || 'meadow', useDiscord: !!(u.discord && u.discord.avatar) && !(u.look && u.look.useDiscord === false) };
+    const bn = $('pk-banners'); bn.textContent = '';
+    for (const [id, b0] of Object.entries(window.BBBanners || {})) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'banner-pick'; b.style.background = b0.css; b.setAttribute('role', 'radio'); b.setAttribute('aria-label', b0.name); b.title = b0.name; b.dataset.banner = id;
+      b.onclick = () => { draft.banner = id; sync(); };
+      bn.appendChild(b);
+    }
     $('pk-discord-row').hidden = !(u.discord && u.discord.avatar);
     $('pk-discord').checked = draft.useDiscord;
     const pets = $('pk-pets'); pets.textContent = '';
     let anyLocked = false;
     for (const pack of window.BBPacks || []) {
-      if (!['critters', 'fantasy'].includes(pack.id)) continue;
+      if (!['critters', 'fantasy', 'serverroom', 'outbreak'].includes(pack.id)) continue;
       for (const [key, item] of Object.entries(pack.items)) {
         if ((item.kind || 'pet') !== 'pet') continue;
         const id = `${pack.id}/${key}`;
@@ -175,12 +197,14 @@
     BBAvatar($('pk-preview'), lookOf(u, draft.pet || draft.useDiscord ? draft : { ...draft, pet: null }));
     for (const b of $('pk-pets').children) b.setAttribute('aria-checked', String(b.dataset.id === draft.pet && !draft.useDiscord));
     for (const b of $('pk-bgs').children) b.setAttribute('aria-checked', String(b.dataset.bg === draft.bg && !draft.useDiscord));
+    for (const b of $('pk-banners').children) b.setAttribute('aria-checked', String(b.dataset.banner === draft.banner));
+    showBanner(draft.banner);
   }
   $('pic-open').addEventListener('click', openPicker);
   $('pk-cancel').addEventListener('click', () => { $('picker').hidden = true; });
   $('pk-discord').addEventListener('change', e => { draft.useDiscord = e.currentTarget.checked; sync(); });
   $('pk-save').addEventListener('click', e => busy(e.currentTarget, async () => {
-    const d = await call('/account/look', 'POST', { pet: draft.pet || undefined, bg: draft.bg, useDiscord: draft.useDiscord });
+    const d = await call('/account/look', 'POST', { pet: draft.pet || undefined, bg: draft.bg, banner: draft.banner, useDiscord: draft.useDiscord });
     $('picker').hidden = true; render(d); say(d.message, true);
   }));
 

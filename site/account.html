@@ -17,7 +17,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500;700&family=Nunito:wght@500;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=202612190135">
+  <link rel="stylesheet" href="style.css?v=202612190320">
 </head>
 <body class="account-page" data-page="account">
   <header id="site-header"></header>
@@ -66,11 +66,13 @@
           </div>
           <div class="account-grid">
             <aside class="profile-card">
+              <div class="profile-banner" id="p-banner" aria-hidden="true"></div>
               <div class="profile-avatar" id="p-avatar"></div>
               <button class="link-btn" id="pic-open" type="button">Change picture</button>
               <strong class="profile-name" id="p-name"></strong>
               <span class="profile-sub" id="p-sub"></span>
               <div class="profile-badges" id="p-badges"></div>
+              <div class="ach-strip" id="p-ach" hidden></div>
               <button class="btn stone small" id="sign-out" type="button">Sign out</button>
             </aside>
 
@@ -86,6 +88,9 @@
                     <p class="field-hint" id="pk-locked-note" hidden>🔒 buddies come with paid packs. Once a pack is on your account, they're yours to use.</p>
                     <strong class="picker-label">Background</strong>
                     <div class="swatches" id="pk-bgs" role="radiogroup" aria-label="Background colour"></div>
+                    <strong class="picker-label">Profile banner</strong>
+                    <div class="banner-picks" id="pk-banners" role="radiogroup" aria-label="Profile banner"></div>
+                    <p class="field-hint">Your picture and banner show in the Bitty Buddies app's Bitty Hub too.</p>
                     <div class="picker-actions">
                       <button class="btn grass small" id="pk-save" type="button">Save picture</button>
                       <button class="btn stone small" id="pk-cancel" type="button">Cancel</button>
@@ -164,7 +169,8 @@
   <script src="js/packs/fantasy.js?v=202611221420"></script>
   <script src="site.js?v=202612190135"></script>
   <script src="badges.js?v=202611221420"></script>
+  <script src="js/banners.js?v=202612190300"></script>
   <script src="js/achievements.js?v=202612190200"></script>
-  <script src="account.js?v=202612190200"></script>
+  <script src="account.js?v=202612190320"></script>
 </body>
 </html>

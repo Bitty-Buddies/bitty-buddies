@@ -3,6 +3,7 @@
 //  - a game starts: everyone cheers
 //  - it's late (11pm to 5am): buddies yawn and doze more
 // Low battery is handled in the overlay itself (it can see the battery level).
+// nowPlaying() is what Bitty Hub shows your friends ("Playing …", "Listening to …"), and only if you let it.
 const windows = require('./windows');
 
 const BROWSERS = /^(chrome|msedge|firefox|opera|brave|vivaldi)\.exe$/;
@@ -41,4 +42,21 @@ function start(enabled, send) {
   timer = setInterval(() => { if (enabled()) { try { check(send); } catch { /* never let this break the app */ } } }, 20 * 1000);
 }
 
-module.exports = { start, supported: () => windows.supported(), _test: { isMusic, isGame } };
+// What you're doing right now, for Bitty Hub: a game (and the launcher it came from), or a song on Spotify.
+function nowPlaying() {
+  let list = [];
+  try { list = windows.listWindows(); } catch { return null; }
+  const g = list.find(isGame);
+  if (g) {
+    const p = g.path.toLowerCase();
+    const via = p.includes('\\steamapps\\') ? 'Steam' : p.includes('\\epic games\\') ? 'Epic Games' : p.includes('\\riot games\\') ? 'Riot' : '';
+    return { kind: 'game', title: g.title.trim().slice(0, 80), via };
+  }
+  const sp = list.find(w => w.exe === 'spotify.exe' && isMusic(w));
+  if (sp) { const [artist, ...rest] = sp.title.split(' - '); return { kind: 'music', app: 'Spotify', artist: artist.trim(), song: rest.join(' - ').trim() }; }
+  const m = list.find(isMusic);
+  if (m) return { kind: 'music', app: 'Music', artist: '', song: m.title.replace(/ - (Google Chrome|Microsoft Edge|Mozilla Firefox|Opera|Brave)$/i, '').trim().slice(0, 80) };
+  return null;
+}
+
+module.exports = { nowPlaying, start, supported: () => windows.supported(), _test: { isMusic, isGame } };
