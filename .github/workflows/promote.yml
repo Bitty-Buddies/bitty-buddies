@@ -48,9 +48,7 @@ jobs:
           URL="https://bitty-buddies.github.io/"
           NOTES="Your app will update itself next time it checks. New here? Grab it from the link above."
           if [ -f "release-notes/$TAG.md" ]; then NOTES="$(tail -n +2 "release-notes/$TAG.md" | head -c 3800)"; fi
-          # A patch (x.y.Z) on top of the same x.y that people already have goes to #fixes-and-patches.
           KIND=update; T="🆕 Bitty Hub $TAG is out!"
-          if [[ "$TAG" =~ ^v([0-9]+\.[0-9]+)\.([1-9][0-9]*)$ ]] && [[ "$PREV" == "v${BASH_REMATCH[1]}."* ]]; then KIND=fix; T="🔧 Bitty Hub $TAG: fixes and patches"; fi
           jq -n --arg t "$T" --arg url "$URL" --arg notes "$NOTES" '{ title: $t, url: $url, description: $notes, color: 7126606 }' > embed.json
           # The version being published may be older than the posting script, so take it from main.
           git show origin/main:.github/scripts/discord-post.sh > /tmp/discord-post.sh

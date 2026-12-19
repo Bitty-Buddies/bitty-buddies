@@ -1,8 +1,8 @@
 name: Discord news
 
 # Posts news to Discord. Add a file to news/ (first line "# Title", then the message) and push it to
-# main: each NEW file is posted once. It goes to #announcements, or add a line "channel: updates" or
-# "channel: fixes" for #updates or #fixes-and-patches. Bitty Bot posts it; the #updates webhook
+# main: each NEW file is posted once. It goes to #announcements, or add a line "channel: updates"
+# for #updates. Bitty Bot posts it; the #updates webhook
 # (DISCORD_UPDATES_WEBHOOK) is only a fallback. Editing an old file doesn't repost it.
 on:
   push:
@@ -31,7 +31,7 @@ jobs:
             # A line "image: https://…" (a GIF or picture) shows as the post's picture instead of text.
             IMAGE="$(grep -m1 -oP '^image:\s*\Khttps://\S+' "$f" || true)"
             CH="$(grep -m1 -oP '^channel:\s*\K(updates|fixes)' "$f" || true)"
-            KIND=announcement; [ "$CH" = updates ] && KIND=update; [ "$CH" = fixes ] && KIND=fix
+            KIND=announcement; [ "$CH" = updates ] && KIND=update; [ "$CH" = fixes ] && KIND=update
             BODY="$(tail -n +2 "$f" | grep -v '^image:' | grep -v '^channel:' | head -c 3900)"
             jq -n --arg t "$TITLE" --arg b "$BODY" --arg i "$IMAGE" '({ title: $t, url: "https://bitty-buddies.github.io/", description: $b, color: 7126606 } + (if $i != "" then { image: { url: $i } } else {} end))' > embed.json
             bash .github/scripts/discord-post.sh "$KIND" embed.json
