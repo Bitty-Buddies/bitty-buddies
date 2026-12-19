@@ -1,8 +1,9 @@
 name: Discord news
 
-# Posts announcements to the Discord #updates channel. Add a file to news/ (first line "# Title",
-# then the message) and push it to main: each NEW file is posted once, through the same webhook
-# the releases use (repo secret DISCORD_UPDATES_WEBHOOK). Editing an old file doesn't repost it.
+# Posts news to Discord. Add a file to news/ (first line "# Title", then the message) and push it to
+# main: each NEW file is posted once. It goes to #announcements, or add a line "channel: updates" or
+# "channel: fixes" for #updates or #fixes-and-patches. Bitty Bot posts it; the #updates webhook
+# (DISCORD_UPDATES_WEBHOOK) is only a fallback. Editing an old file doesn't repost it.
 on:
   push:
     branches: [main]
@@ -10,6 +11,7 @@ on:
 
 permissions:
   contents: read
+  id-token: write   # lets Bitty Bot check the post really comes from this repo
 
 jobs:
   post:
@@ -23,19 +25,16 @@ jobs:
           WEBHOOK: ${{ secrets.DISCORD_UPDATES_WEBHOOK }}
           BEFORE: ${{ github.event.before }}
         run: |
-          if [ -z "$WEBHOOK" ]; then echo "No DISCORD_UPDATES_WEBHOOK secret"; exit 1; fi
           if git cat-file -e "$BEFORE" 2>/dev/null; then RANGE="$BEFORE..HEAD"; else RANGE="HEAD~1..HEAD"; fi
           git diff --name-only --diff-filter=A "$RANGE" -- news/ | grep '\.md$' | sort | while read -r f; do
             TITLE="$(head -n 1 "$f" | sed 's/^#\s*//')"
             # A line "image: https://…" (a GIF or picture) shows as the post's picture instead of text.
             IMAGE="$(grep -m1 -oP '^image:\s*\Khttps://\S+' "$f" || true)"
-            BODY="$(tail -n +2 "$f" | grep -v '^image:' | head -c 3900)"
-            jq -n --arg t "$TITLE" --arg b "$BODY" --arg i "$IMAGE" '{
-              username: "Bitty Buddies",
-              avatar_url: "https://bitty-buddies.github.io/icon.png",
-              embeds: [({ title: $t, url: "https://bitty-buddies.github.io/", description: $b, color: 7126606 } + (if $i != "" then { image: { url: $i } } else {} end))]
-            }' > msg.json
-            curl -fsS -H "Content-Type: application/json" -d @msg.json "$WEBHOOK"
+            CH="$(grep -m1 -oP '^channel:\s*\K(updates|fixes)' "$f" || true)"
+            KIND=announcement; [ "$CH" = updates ] && KIND=update; [ "$CH" = fixes ] && KIND=fix
+            BODY="$(tail -n +2 "$f" | grep -v '^image:' | grep -v '^channel:' | head -c 3900)"
+            jq -n --arg t "$TITLE" --arg b "$BODY" --arg i "$IMAGE" '({ title: $t, url: "https://bitty-buddies.github.io/", description: $b, color: 7126606 } + (if $i != "" then { image: { url: $i } } else {} end))' > embed.json
+            bash .github/scripts/discord-post.sh "$KIND" embed.json
             echo "Posted $f"
             sleep 2
           done

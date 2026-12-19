@@ -141,6 +141,9 @@ jobs:
     needs: [tag, build]
     if: needs.tag.outputs.skip != 'true' && needs.tag.outputs.inplace != 'true'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write   # lets Bitty Bot check the Discord post really comes from this repo
     steps:
       - uses: actions/checkout@v4
         with:
@@ -149,24 +152,22 @@ jobs:
         env:
           UPDATES: ${{ secrets.DISCORD_UPDATES_WEBHOOK }}
           TESTERS: ${{ secrets.DISCORD_TESTERS_WEBHOOK }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TEST: ${{ needs.tag.outputs.test }}
           TAG: ${{ needs.tag.outputs.tag }}
         run: |
-          if [ "$TEST" = "true" ]; then WEBHOOK="$TESTERS"; else WEBHOOK="$UPDATES"; fi
-          if [ -z "$WEBHOOK" ]; then echo "No Discord webhook secret for this channel; skipping"; exit 0; fi
           URL="https://bitty-buddies.github.io/"
           NOTES="Your app will update itself next time it checks. New here? Grab it from the link above."
           if [ "$TEST" = "true" ]; then NOTES="A new test version is ready. If you have a Tester key and ticked **🧪 Get test versions** in the tray menu, it'll arrive by itself. Spot anything odd? Use **Report a problem…** in the tray."; fi
           if [ -f "release-notes/$TAG.md" ]; then NOTES="$NOTES"$'\n\n'"$(tail -n +2 "release-notes/$TAG.md" | head -c 3500)"; fi
-          if [ "$TEST" = "true" ]; then TITLE="🧪 Test version $TAG is ready"; else TITLE="🆕 Bitty Hub $TAG is out!"; fi
-          jq -n --arg title "$TITLE" --arg url "$URL" --arg notes "$NOTES" '{
-            username: "Bitty Buddies",
-            avatar_url: "https://bitty-buddies.github.io/icon.png",
-            embeds: [{
-              title: $title,
-              url: $url,
-              description: $notes,
-              color: 7126606
-            }]
-          }' > payload.json
-          curl -fsS -H "Content-Type: application/json" -d @payload.json "$WEBHOOK"
+          if [ "$TEST" = "true" ]; then
+            # Test versions stay in the testers channel.
+            [ -n "$TESTERS" ] || { echo "No testers webhook; skipping"; exit 0; }
+            jq -n --arg title "🧪 Test version $TAG is ready" --arg url "$URL" --arg notes "$NOTES" '{ username: "Bitty Buddies", avatar_url: "https://bitty-buddies.github.io/icon.png", embeds: [{ title: $title, url: $url, description: $notes, color: 7126606 }] }' > payload.json
+            curl -fsS -H "Content-Type: application/json" -d @payload.json "$TESTERS"; exit 0
+          fi
+          PREV="$(gh release list --exclude-pre-releases -L 2 --json tagName -q '.[].tagName' 2>/dev/null | grep -v "^$TAG$" | head -1 || true)"
+          KIND=update; T="🆕 Bitty Hub $TAG is out!"
+          if [[ "$TAG" =~ ^v([0-9]+\.[0-9]+)\.([1-9][0-9]*)$ ]] && [[ "$PREV" == "v${BASH_REMATCH[1]}."* ]]; then KIND=fix; T="🔧 Bitty Hub $TAG: fixes and patches"; fi
+          jq -n --arg t "$T" --arg url "$URL" --arg notes "$NOTES" '{ title: $t, url: $url, description: $notes, color: 7126606 }' > embed.json
+          WEBHOOK="$UPDATES" bash .github/scripts/discord-post.sh "$KIND" embed.json

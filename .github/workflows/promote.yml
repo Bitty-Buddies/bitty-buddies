@@ -15,6 +15,7 @@ on:
 
 permissions:
   contents: write
+  id-token: write   # lets Bitty Bot check the Discord post really comes from this repo
 
 jobs:
   promote:
@@ -37,22 +38,23 @@ jobs:
           TAG: ${{ steps.v.outputs.tag }}
         run: |
           gh release view "$TAG" --json isPrerelease -q .isPrerelease | grep -q true || { echo "$TAG isn't a test version"; exit 1; }
-          gh release edit "$TAG" --prerelease=false --latest --title "Bitty Buddies $TAG"
+          echo "PREV=$(gh release view --json tagName -q .tagName 2>/dev/null || true)" >> "$GITHUB_ENV"
+          gh release edit "$TAG" --prerelease=false --latest --title "Bitty Hub $TAG"
       - name: Post to Discord
         env:
           WEBHOOK: ${{ secrets.DISCORD_UPDATES_WEBHOOK }}
           TAG: ${{ steps.v.outputs.tag }}
         run: |
-          if [ -z "$WEBHOOK" ]; then echo "No DISCORD_UPDATES_WEBHOOK secret; skipping"; exit 0; fi
           URL="https://bitty-buddies.github.io/"
           NOTES="Your app will update itself next time it checks. New here? Grab it from the link above."
           if [ -f "release-notes/$TAG.md" ]; then NOTES="$(tail -n +2 "release-notes/$TAG.md" | head -c 3800)"; fi
-          jq -n --arg tag "$TAG" --arg url "$URL" --arg notes "$NOTES" '{
-            username: "Bitty Buddies",
-            avatar_url: "https://bitty-buddies.github.io/icon.png",
-            embeds: [{ title: ("🆕 Bitty Buddies " + $tag + " is out!"), url: $url, description: $notes, color: 7126606 }]
-          }' > payload.json
-          curl -fsS -H "Content-Type: application/json" -d @payload.json "$WEBHOOK"
+          # A patch (x.y.Z) on top of the same x.y that people already have goes to #fixes-and-patches.
+          KIND=update; T="🆕 Bitty Hub $TAG is out!"
+          if [[ "$TAG" =~ ^v([0-9]+\.[0-9]+)\.([1-9][0-9]*)$ ]] && [[ "$PREV" == "v${BASH_REMATCH[1]}."* ]]; then KIND=fix; T="🔧 Bitty Hub $TAG: fixes and patches"; fi
+          jq -n --arg t "$T" --arg url "$URL" --arg notes "$NOTES" '{ title: $t, url: $url, description: $notes, color: 7126606 }' > embed.json
+          # The version being published may be older than the posting script, so take it from main.
+          git show origin/main:.github/scripts/discord-post.sh > /tmp/discord-post.sh
+          bash /tmp/discord-post.sh "$KIND" embed.json
       # Back on main, the next version is a normal one again unless someone marks it as a test.
       - name: Switch main back to full releases
         env:
