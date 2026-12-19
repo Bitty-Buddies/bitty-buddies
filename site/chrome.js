@@ -1,16 +1,14 @@
-// The site's header (tabs + live status light) and footer, shared by every page.
+// The site's header (tabs) and footer, shared by every page.
 // To add a page: make the .html file with <body data-page="yourid">, then add one line to TABS.
 (() => {
   const DISCORD = 'https://discord.gg/aCHyjABJG7';
   const DOWNLOAD = 'https://github.com/Bitty-Buddies/bitty-buddies/releases/latest/download/Bitty-Buddies-Installer.exe';
-  const STATUS_API = 'https://bitty-admin.reece-feetenby.workers.dev/status';
 
   const TABS = [
     { id: 'home', label: 'Home', href: './' },
     { id: 'packs', label: 'Packs', href: 'packs.html' },
     { id: 'book', label: 'Buddy Book', href: 'buddybook.html' },
     { id: 'members', label: 'Members', href: 'members.html' },
-    { id: 'status', label: 'Status', href: 'status.html' },
     { id: 'account', label: 'Account', href: 'account.html' }
     // { id: 'faq', label: 'FAQ', href: 'faq.html' },
   ];
@@ -33,9 +31,6 @@
       <div class="bar">
         <a class="brand" href="./"><img src="icon.png" alt="" width="28" height="28">Bitty Buddies</a>
         <nav class="tabs" aria-label="Main">${TABS.map(tab).join('')}${ELSEWHERE.slice(0, 1).map(out).join('')}</nav>
-        <a class="status-pill checking" href="status.html" title="Live service status">
-          <span class="lamp" aria-hidden="true"></span><span class="status-pill-text">Checking…</span>
-        </a>
         <button class="menu-btn" type="button" aria-expanded="false" aria-controls="menu-panel">Menu</button>
       </div>
       <nav class="menu-panel" id="menu-panel" aria-label="Main" hidden>
@@ -47,25 +42,6 @@
     btn.addEventListener('click', () => { const open = panel.hidden; panel.hidden = !open; btn.setAttribute('aria-expanded', String(open)); });
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && !panel.hidden) { close(); btn.focus(); } });
     matchMedia('(min-width: 1081px)').addEventListener('change', e => { if (e.matches) close(); });
-  }
-
-  // ---------- live status light ----------
-  // One quick check per visit (kept for two minutes across pages) so browsing doesn't hammer the server.
-  const pill = head && head.querySelector('.status-pill');
-  const show = st => {
-    if (!pill) return;
-    const bad = (st.services || []).filter(s => !s.ok && !s.internal).length;   // internal checks are for the Admin Tool only
-    pill.className = 'status-pill ' + (st.unreachable ? 'down' : bad ? 'down' : 'up');
-    pill.querySelector('.status-pill-text').textContent = st.unreachable ? 'Status unknown' : bad ? 'Some issues' : 'All systems go';
-  };
-  if (pill) {
-    let cached = null;
-    try { cached = JSON.parse(sessionStorage.getItem('bb-status') || 'null'); } catch { /* storage off */ }
-    if (cached && Date.now() - cached.at < 120000) show(cached.st);
-    else fetch(STATUS_API, { cache: 'no-store' })
-      .then(r => r.ok ? r.json() : Promise.reject())
-      .catch(() => ({ unreachable: true }))
-      .then(st => { show(st); try { sessionStorage.setItem('bb-status', JSON.stringify({ at: Date.now(), st })); } catch { /* fine */ } });
   }
 
   // ---------- footer ----------

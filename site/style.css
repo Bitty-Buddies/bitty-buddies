@@ -185,28 +185,7 @@ h3 { font: 700 1.4rem var(--display); margin: 2.2rem 0 .8rem; display: flex; ali
 .trailer-sound[aria-pressed="true"] { background: #EDE8FF; }
 .teaser-video { display: block; width: 100%; max-width: 960px; aspect-ratio: 16 / 9; margin: 1.2rem 0 1rem; border: 3px solid #6FF0D8; background: #05030C; box-shadow: 0 0 0 3px #120B22, 0 0 40px rgba(176,124,255,.45); }
 
-/* status page */
-.status-banner { display: flex; align-items: center; gap: 12px; font: 700 1.3rem var(--display); color: var(--ink); background: var(--paper); border: 3px solid var(--ink); box-shadow: 5px 5px 0 rgba(0,0,0,.35); padding: 14px 18px; margin: 1rem 0 1.4rem; }
-.status-banner.down { background: #FDE3DF; }
-.lamp { width: 16px; height: 16px; flex: none; border: 3px solid var(--ink); background: #B8C0CC; }
-.up > .lamp { background: var(--grass); }
-.down > .lamp { background: #D8432F; }
-.checking > .lamp { animation: lamp-blink 1s steps(2) infinite; }
-@keyframes lamp-blink { 50% { background: var(--glow); } }
-.status-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-.svc { display: grid; grid-template-columns: auto 1fr auto; grid-template-areas: "lamp name state" "lamp what state"; column-gap: 12px; align-items: center; background: var(--paper); color: var(--ink); border: 3px solid var(--ink); padding: 10px 14px; }
-.svc .lamp { grid-area: lamp; }
-.svc-name { grid-area: name; font-weight: 800; }
-.svc-what { grid-area: what; font-size: .9rem; color: #5A6075; }
-.svc-state { grid-area: state; font: 700 1rem var(--display); }
-.svc.down .svc-state { color: #B8321F; }
-.svc.up .svc-state { color: #3C8A2D; }
-.status-note { margin: 1rem 0 0; max-width: 46rem; }
-.status-note a { color: var(--glow); }
-@media (max-width: 520px) { .svc { grid-template-areas: "lamp name" "lamp what" "lamp state"; grid-template-columns: auto 1fr; } }
-@media (prefers-reduced-motion: reduce) { .checking > .lamp { animation: none; } }
-
-/* ---------- shared header: tabs, live status, download ---------- */
+/* ---------- shared header: tabs and download ---------- */
 .site-header { position: sticky; top: 0; z-index: 50; background: var(--ink); border-bottom: 4px solid var(--grass); box-shadow: 0 4px 0 rgba(0,0,0,.25); }
 .site-header .bar { max-width: 72rem; margin: 0 auto; height: 60px; padding: 0 16px; display: flex; align-items: center; gap: 14px; }
 .site-header .brand, .site-footer .brand { display: inline-flex; align-items: center; gap: 10px; font: 700 1.35rem var(--display); color: #fff; text-decoration: none; text-shadow: 2px 2px 0 rgba(0,0,0,.4); white-space: nowrap; }
@@ -215,9 +194,6 @@ h3 { font: 700 1.4rem var(--display); margin: 2.2rem 0 .8rem; display: flex; ali
 .tabs a, .menu-panel a:not(.btn) { font: 700 1.02rem var(--display); color: #DDE3F5; text-decoration: none; padding: 8px 12px; border-bottom: 4px solid transparent; }
 .tabs a:hover { color: #fff; background: rgba(255,255,255,.08); }
 .tabs a[aria-current="page"] { color: #fff; border-bottom-color: var(--glow); }
-.status-pill { display: inline-flex; align-items: center; gap: 8px; font: 700 .9rem var(--body); color: var(--ink); background: var(--paper); text-decoration: none; padding: 5px 10px; border: 2px solid #11152E; white-space: nowrap; }
-.status-pill .lamp, .status-link .lamp { width: 12px; height: 12px; border-width: 2px; }
-.status-pill.down { background: #FDE3DF; }
 .btn.small { font-size: 1rem; padding: 8px 14px; box-shadow: 3px 3px 0 #11152E; border-color: #11152E; }
 .menu-btn { display: none; font: 700 1rem var(--display); color: var(--ink); background: var(--paper); border: 2px solid #11152E; padding: 6px 12px; cursor: pointer; }
 .menu-panel { border-top: 2px solid rgba(255,255,255,.12); padding: 8px 16px 16px; display: grid; gap: 2px; }
@@ -226,12 +202,11 @@ h3 { font: 700 1.4rem var(--display); margin: 2.2rem 0 .8rem; display: flex; ali
 @media (max-width: 1080px) {
   .tabs, .head-download { display: none; }
   .menu-btn { display: inline-block; }
-  .status-pill { margin-left: auto; }
+  .menu-btn { margin-left: auto; }
 }
 @media (max-width: 420px) {
   .site-header .brand { font-size: 1.1rem; }
   .site-header .brand img { width: 22px; height: 22px; }
-  .status-pill .status-pill-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 }
 @media (min-width: 1081px) { .menu-panel { display: none !important; } }
 
