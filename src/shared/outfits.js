@@ -26,7 +26,9 @@
     headset: { rows: ['.KKKKK.', 'K.....K', 'G.....G'], cols: { K: '#2A2A30', G: '#6CBE4E' } },
     bandana: { rows: ['.RRRRR.', 'RRWRRRR', '......R'], cols: { R: '#D6392F', W: '#F6F6F2' } },
     antenna: { rows: ['..Y..', '..K..', '..K..', 'KKKKK'], cols: { Y: '#FFD84A', K: '#3A3F4B' } },
-    beret: { rows: ['...K...', '.BBBBB.', 'BBBBBBB'], cols: { K: '#1E1E24', B: '#2E345C' } }
+    beret: { rows: ['...K...', '.BBBBB.', 'BBBBBBB'], cols: { K: '#1E1E24', B: '#2E345C' } },
+    // Steam perk (1.5.2): link Steam on your account.
+    gamercap: { rows: ['.BBBBB.', 'BLLLLLB', 'BBBBBBBBB'], cols: { B: '#1B2838', L: '#66C0F4' } }
   };
   function hatAnchor(grid) {
     for (let y = 0; y < grid.length; y++) {

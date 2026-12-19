@@ -83,7 +83,7 @@
     $('p-name').textContent = u.discord ? u.discord.name : u.username;
     $('p-sub').textContent = `@${u.username}` + (u.created ? ` · joined ${new Date(u.created).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' })}` : '');
     BBAvatar($('p-avatar'), lookOf(u));
-    showBanner(u.look && u.look.banner);
+    showBanner(u.look && u.look.banner, imgOf(u, u.look && u.look.bannerImg));
 
     const pb = $('p-badges');
     pb.textContent = '';
@@ -127,6 +127,9 @@
     $('discord-state').textContent = u.discord ? `Linked as @${u.discord.username}` : 'Not linked. Link it to sign in with one click.';
     $('discord-link').hidden = !!u.discord;
     $('discord-unlink').hidden = !u.discord;
+    $('steam-state').textContent = u.steam ? `Linked${u.steam.name ? ` as ${u.steam.name}` : ''}. Perk: the Steam linked badge and the Gamer cap in the app.` : 'Link it for the Steam linked badge and the Gamer cap in the app.';
+    $('steam-link').hidden = !!u.steam;
+    $('steam-unlink').hidden = !u.steam;
     $('pw-title').textContent = u.mustChange ? 'Set a new password' : u.hasPassword ? 'Change password' : 'Add a password';
     document.querySelector('.pw-current').hidden = !u.hasPassword;
     $('pw-current').required = !!u.hasPassword;
@@ -136,20 +139,39 @@
   // ---------- picture picker ----------
   const BGS = ['#8FCBF0', '#6CBE4E', '#F2A93B', '#E0518E', '#8E5BD8', '#2E345C', '#C8392F', '#EEF3F7', '#2FA58B', '#7C573A'];
   const PAID = { fantasy: 'fantasy', serverroom: 'serverroom', outbreak: 'outbreak' };   // pack -> licence pack needed
-  const lookOf = (u, look = u.look || {}) => ({
-    username: u.username, pet: look.pet || null, bg: look.bg || null,
-    avatar: u.discord && u.discord.avatar && look.useDiscord !== false ? u.discord.avatar : null
-  });
+  const imgOf = (u, id) => id ? `${API}/img/${id}` : null;
+  const modeOf = look => look.avatar || (look.useDiscord === false ? 'pet' : 'discord');
+  const lookOf = (u, look = u.look || {}) => {
+    const mode = modeOf(look);
+    return { username: u.username, pet: look.pet || null, bg: look.bg || null,
+      avatar: mode === 'upload' && look.avatarImg ? imgOf(u, look.avatarImg) : mode === 'discord' && u.discord && u.discord.avatar ? u.discord.avatar : null };
+  };
+  // Uploads go straight to the account (raw file, not JSON).
+  async function upload(kind, file) {
+    if (!file) return;
+    const limit = kind === 'avatar' ? 1 : 3;
+    if (file.size > limit * 1048576) throw new Error(`That file is too big. The limit is ${limit} MB.`);
+    let res;
+    try { res = await fetch(`${API}/account/image?kind=${kind}`, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': file.type || 'application/octet-stream' }, body: file }); }
+    catch { throw new Error("Couldn't reach the account server. Check you're online."); }
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'That upload didn’t work.');
+    return data;
+  }
   let draft = null;
   // The banner shows behind the profile card at the top of the account page.
-  function showBanner(id) {
+  function showBanner(id, img) {
     const el = $('p-banner'), b = (window.BBBanners || {})[id] || (window.BBBanners || {}).meadow;
-    if (el && b) el.style.background = b.css;
+    if (!el) return;
+    if (id === 'custom' && img) { el.style.background = `center / cover no-repeat url("${img}")`; return; }
+    if (b) el.style.background = b.css;
   }
   function openPicker() {
     const u = current.user;
     const owned = new Set(current.keys.filter(k => !k.revoked).flatMap(k => k.packs));
-    draft = { pet: (u.look && u.look.pet) || null, bg: (u.look && u.look.bg) || BGS[0], banner: (u.look && u.look.banner) || 'meadow', useDiscord: !!(u.discord && u.discord.avatar) && !(u.look && u.look.useDiscord === false) };
+    const L = u.look || {};
+    draft = { pet: L.pet || null, bg: L.bg || BGS[0], banner: L.banner || 'meadow', avatar: modeOf(L), avatarImg: L.avatarImg || null, bannerImg: L.bannerImg || null, hoverImg: L.hoverImg || null };
+    if (draft.avatar === 'discord' && !(u.discord && u.discord.avatar)) draft.avatar = 'pet';
     const bn = $('pk-banners'); bn.textContent = '';
     for (const [id, b0] of Object.entries(window.BBBanners || {})) {
       const b = document.createElement('button');
@@ -157,8 +179,13 @@
       b.onclick = () => { draft.banner = id; sync(); };
       bn.appendChild(b);
     }
-    $('pk-discord-row').hidden = !(u.discord && u.discord.avatar);
-    $('pk-discord').checked = draft.useDiscord;
+    if (draft.bannerImg) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'banner-pick'; b.style.background = `center / cover no-repeat url("${imgOf(u, draft.bannerImg)}")`; b.setAttribute('role', 'radio'); b.setAttribute('aria-label', 'My banner'); b.title = 'My banner'; b.dataset.banner = 'custom';
+      b.onclick = () => { draft.banner = 'custom'; sync(); };
+      bn.appendChild(b);
+    }
+    $('pk-mode-discord-row').hidden = !(u.discord && u.discord.avatar);
     const pets = $('pk-pets'); pets.textContent = '';
     let anyLocked = false;
     for (const pack of window.BBPacks || []) {
@@ -175,7 +202,7 @@
         b.disabled = locked;
         const c = BBPetCanvas(id); if (c) b.appendChild(c);
         if (locked) { const l = document.createElement('span'); l.className = 'lock-tag'; l.textContent = '🔒'; b.appendChild(l); }
-        b.onclick = () => { draft.pet = id; draft.useDiscord = false; $('pk-discord').checked = false; sync(); };
+        b.onclick = () => { draft.pet = id; draft.avatar = 'pet'; sync(); };
         b.dataset.id = id;
         pets.appendChild(b);
       }
@@ -185,7 +212,7 @@
     for (const bg of BGS) {
       const b = document.createElement('button');
       b.type = 'button'; b.className = 'swatch'; b.style.background = bg; b.setAttribute('role', 'radio'); b.setAttribute('aria-label', `Background ${bg}`); b.dataset.bg = bg;
-      b.onclick = () => { draft.bg = bg; if (!draft.pet) draft.pet = 'critters/pup'; draft.useDiscord = false; $('pk-discord').checked = false; sync(); };
+      b.onclick = () => { draft.bg = bg; if (!draft.pet) draft.pet = 'critters/pup'; draft.avatar = 'pet'; sync(); };
       sw.appendChild(b);
     }
     $('picker').hidden = false;
@@ -194,17 +221,39 @@
   }
   function sync() {
     const u = current.user;
-    BBAvatar($('pk-preview'), lookOf(u, draft.pet || draft.useDiscord ? draft : { ...draft, pet: null }));
-    for (const b of $('pk-pets').children) b.setAttribute('aria-checked', String(b.dataset.id === draft.pet && !draft.useDiscord));
-    for (const b of $('pk-bgs').children) b.setAttribute('aria-checked', String(b.dataset.bg === draft.bg && !draft.useDiscord));
+    if (draft.avatar === 'upload' && !draft.avatarImg) draft.avatar = 'pet';
+    BBAvatar($('pk-preview'), lookOf(u, draft.avatar === 'pet' && !draft.pet ? { ...draft, pet: 'critters/pup' } : draft));
+    for (const r of document.querySelectorAll('input[name="pk-mode"]')) r.checked = r.value === draft.avatar;
+    $('pk-mode-upload').disabled = !draft.avatarImg; $('pk-mode-upload').parentElement.title = draft.avatarImg ? '' : 'Upload a picture first';
+    $('pk-pet-box').hidden = draft.avatar !== 'pet';
+    for (const b of $('pk-pets').children) b.setAttribute('aria-checked', String(b.dataset.id === draft.pet));
+    for (const b of $('pk-bgs').children) b.setAttribute('aria-checked', String(b.dataset.bg.toUpperCase() === String(draft.bg).toUpperCase()));
+    $('pk-bg-any').value = /^#[0-9a-f]{6}$/i.test(draft.bg) ? draft.bg.toLowerCase() : '#8fcbf0';
     for (const b of $('pk-banners').children) b.setAttribute('aria-checked', String(b.dataset.banner === draft.banner));
-    showBanner(draft.banner);
+    $('pk-clear-banner').hidden = !draft.bannerImg; $('pk-clear-hover').hidden = !draft.hoverImg;
+    const hp = $('pk-hover-preview'); hp.hidden = !draft.hoverImg; if (draft.hoverImg) hp.style.backgroundImage = `url("${imgOf(u, draft.hoverImg)}")`;
+    showBanner(draft.banner, imgOf(u, draft.bannerImg));
   }
+  // An upload saves at once; the picker then shows it, keeping the other choices in progress.
+  const afterUpload = (d, kind) => {
+    const keep = { ...draft }; render(d); const L = d.user.look || {};
+    draft = { ...keep, avatarImg: L.avatarImg || null, bannerImg: L.bannerImg || null, hoverImg: L.hoverImg || null };
+    if (kind === 'avatar') draft.avatar = 'upload';
+    if (kind === 'banner') draft.banner = 'custom';
+    openPickerKeep(); say(d.message, true);
+  };
+  function openPickerKeep() { const d0 = draft; openPicker(); draft = { ...draft, ...d0 }; sync(); }
+  for (const kind of ['avatar', 'banner', 'hover']) {
+    $(`pk-up-${kind}`).addEventListener('change', e => { const inp = e.currentTarget, f = inp.files[0]; inp.value = ''; busy(inp.parentElement, async () => afterUpload(await upload(kind, f), kind)); });
+  }
+  for (const r of document.querySelectorAll('input[name="pk-mode"]')) r.addEventListener('change', () => { draft.avatar = r.value; if (r.value === 'pet' && !draft.pet) draft.pet = 'critters/pup'; sync(); });
+  $('pk-bg-any').addEventListener('input', e => { draft.bg = e.currentTarget.value.toUpperCase(); if (!draft.pet) draft.pet = 'critters/pup'; draft.avatar = 'pet'; sync(); });
+  $('pk-clear-banner').addEventListener('click', e => busy(e.currentTarget, async () => { const d = await call('/account/look', 'POST', { pet: draft.pet || undefined, bg: draft.bg, banner: draft.banner === 'custom' ? 'meadow' : draft.banner, avatar: draft.avatar, clear: ['banner'] }); draft.bannerImg = null; if (draft.banner === 'custom') draft.banner = 'meadow'; render(d); openPickerKeep(); }));
+  $('pk-clear-hover').addEventListener('click', e => busy(e.currentTarget, async () => { const d = await call('/account/look', 'POST', { pet: draft.pet || undefined, bg: draft.bg, banner: draft.banner, avatar: draft.avatar, clear: ['hover'] }); draft.hoverImg = null; render(d); openPickerKeep(); }));
   $('pic-open').addEventListener('click', openPicker);
   $('pk-cancel').addEventListener('click', () => { $('picker').hidden = true; });
-  $('pk-discord').addEventListener('change', e => { draft.useDiscord = e.currentTarget.checked; sync(); });
   $('pk-save').addEventListener('click', e => busy(e.currentTarget, async () => {
-    const d = await call('/account/look', 'POST', { pet: draft.pet || undefined, bg: draft.bg, banner: draft.banner, useDiscord: draft.useDiscord });
+    const d = await call('/account/look', 'POST', { pet: draft.pet || undefined, bg: draft.bg, banner: draft.banner, avatar: draft.avatar });
     $('picker').hidden = true; render(d); say(d.message, true);
   }));
 
@@ -248,6 +297,8 @@
     const box = e.currentTarget;
     busy(box, async () => { const d = await call('/account/visibility', 'POST', { hidden: !box.checked }); render(d); say(d.message, true); });
   });
+  $('steam-link').addEventListener('click', e => busy(e.currentTarget, async () => { const d = await call('/account/steam/link', 'POST'); location.href = d.url; }));
+  $('steam-unlink').addEventListener('click', e => busy(e.currentTarget, async () => { const d = await call('/account/steam/unlink', 'POST'); render(d); say(d.message, true); }));
   $('discord-unlink').addEventListener('click', e => busy(e.currentTarget, async () => {
     const d = await call('/account/discord/unlink', 'POST');
     render(d); say(d.message, true);
@@ -281,8 +332,9 @@
   // ---------- start ----------
   // Coming back from Discord: the server puts the sign-in (or an error) after the # in the address.
   const hash = new URLSearchParams(location.hash.slice(1));
-  if (hash.has('token') || hash.has('error')) history.replaceState(null, '', location.pathname);
+  if (hash.has('token') || hash.has('error') || hash.has('steam')) history.replaceState(null, '', location.pathname);
   if (hash.get('error')) say(hash.get('error'));
+  if (hash.get('steam') === 'linked') say('Steam is linked. Your badge and the Gamer cap are on their way.', true);
   token = hash.get('token') || store.get();
   if (hash.get('token')) store.set(token);
 

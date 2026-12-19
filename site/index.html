@@ -17,7 +17,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500;700&family=Nunito:wght@500;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=202612190320">
+  <link rel="stylesheet" href="style.css?v=202612190420">
 </head>
 <body data-page="home" class="wiki">
   <header id="site-header"></header>
@@ -169,6 +169,21 @@
       </div>
     </section>
 
+    <!-- Discord: who's online, from Discord's own widget -->
+    <section class="wk-sec wk-discord" id="discord" aria-labelledby="dc-h">
+      <div class="dc-card">
+        <div class="dc-head">
+          <svg class="dc-logo" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M20.3 4.4A19.8 19.8 0 0 0 15.4 3l-.6 1.3a18.4 18.4 0 0 0-5.6 0L8.6 3a19.7 19.7 0 0 0-4.9 1.4C.6 9 0 13.6.3 18.1a19.9 19.9 0 0 0 6 3l1.3-2.1a12.9 12.9 0 0 1-2-1l.5-.4a14.2 14.2 0 0 0 12 0l.5.4-2 1 1.3 2.1a19.8 19.8 0 0 0 6-3c.5-5.2-.8-9.7-3.6-13.7zM8.7 15.3c-1.2 0-2.2-1.1-2.2-2.4s1-2.4 2.2-2.4 2.2 1.1 2.2 2.4-1 2.4-2.2 2.4zm6.6 0c-1.2 0-2.2-1.1-2.2-2.4s1-2.4 2.2-2.4 2.2 1.1 2.2 2.4-1 2.4-2.2 2.4z"/></svg>
+          <div><h2 id="dc-h">Join us on Discord</h2><p id="dc-counts">Help, sneak peeks, giveaways and other players' desktops.</p></div>
+          <a class="wk-btn go dc-join" id="dc-join" href="https://discord.gg/aCHyjABJG7">Join the server</a>
+        </div>
+        <div class="dc-body" id="dc-body" hidden>
+          <div><h3>Online now</h3><ul class="dc-people" id="dc-people"></ul><p class="dc-more" id="dc-more" hidden></p></div>
+          <div id="dc-voice-box" hidden><h3>Voice channels</h3><ul class="dc-voice" id="dc-voice"></ul></div>
+        </div>
+      </div>
+    </section>
+
     <!-- updates + answers -->
     <section class="wk-sec wk-two">
       <div id="updates">
@@ -207,6 +222,6 @@
   <script src="js/packs/winter.js?v=202612190135"></script>
   <script src="js/soon/teaser.js?v=202611221420"></script>
   <script src="site.js?v=202612190135"></script>
-  <script src="home.js?v=202612190135"></script>
+  <script src="home.js?v=202612190420"></script>
 </body>
 </html>

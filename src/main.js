@@ -414,6 +414,12 @@ function syncAccount({ announce = false } = {}) {
     account.username = data.user ? data.user.username : account.username;
     account.discordLinked = !!(data.user && data.user.discord);
     account.look = (data.user && data.user.look) || null;            // profile picture and banner (website and Bitty Hub)
+    account.pics = (data.user && data.user.pics) || null;            // uploaded / Discord picture, banner and hover picture (URLs)
+    account.name = data.user && data.user.discord ? data.user.discord.name : (data.user ? data.user.username : '');
+    account.discordAvatar = data.user && data.user.discord ? data.user.discord.avatar || '' : '';
+    account.steam = data.user && data.user.steam ? { id: data.user.steam.id, name: data.user.steam.name || '' } : null;
+    rolesSentAt = 0;                                                 // friends see the new picture on the next sync
+    steamPerkCheck(!!account.steam);
     // Role badges (Founder, Admin, Dev, Mod, Supporter…) for the Bitty Hub profile.
     account.roles = ((data.user && data.user.shownBadges) || []).map(id => (data.badges || []).find(b => b.id === id)).filter(Boolean).map(b => ({ id: b.id, emoji: b.emoji, label: b.label, color: b.color }));
     pushHub();
@@ -456,6 +462,7 @@ function hatsFor(itemId) {
   if (owns('supporter')) out.push({ id: 'golden', label: HAT_LABELS.golden });
   if (itemId && bucks.level(wallet.friends[itemId] || 0) >= 5) out.push({ id: 'heart', label: HAT_LABELS.heart });
   for (const h of DISCORD_HATS) if ((settings.discordHats || []).includes(h.id)) out.push({ id: h.id, label: h.label });
+  if (settings.steamPerk) out.push({ id: 'gamercap', label: 'Gamer cap (Steam perk)' });
   return out;
 }
 const hatAllowed = (hat, itemId) => hatsFor(itemId).some(h => h.id === hat);
@@ -1255,6 +1262,12 @@ function eventsState() {
 // ---------- Discord perks ----------
 // Being in our Discord (with Discord linked to your account) unlocks Bitty Bot for good,
 // and each week you're a member adds that week's Discord hat.
+// Steam perk: link Steam on your website account to get the Gamer cap.
+function steamPerkCheck(linked) {
+  if (!linked || settings.steamPerk) return;
+  settings.steamPerk = true; saveSettings(); buildTrayMenu(); pushCentre();
+  if (Notification.isSupported()) new Notification({ title: '🎮 Steam linked!', body: 'Thanks for linking Steam. Your buddies can wear the new Gamer cap (Hats and outfits).', icon: path.join(__dirname, '..', 'assets', 'tray.png') }).show();
+}
 function discordPerkCheck(member) {
   settings.discordMemberNow = member;
   let changed = false;
@@ -1424,11 +1437,11 @@ function hubState() {
   const fr = (settings.friends || []).map(code => {
     const sv = social.friends[code] || {}, card = friendCards[code];
     return { code, name: sv.name || (card && card.by) || code, mutual: !!sv.mutual, online: !!sv.online, now: sv.now || null, seen: sv.seen || null,
-      buddy: card ? { id: card.id, name: card.name } : null, badges: badgeView(sv.badges), roles: Array.isArray(sv.roles) ? sv.roles : [], unread: (settings.unread || {})[code] || 0, chat: (settings.chats || {})[code] || [] };
+      buddy: card ? { id: card.id, name: card.name } : null, badges: badgeView(sv.badges), roles: Array.isArray(sv.roles) ? sv.roles : [], profile: sv.profile || null, unread: (settings.unread || {})[code] || 0, chat: (settings.chats || {})[code] || [] };
   });
   const earned = Object.values(wallet.earned || {}).reduce((a, b) => a + (Number(b) || 0), 0);
   return {
-    me: { name: myName(), code: settings.friend ? settings.friend.code : '', signedIn: !!account, roles: (account && account.roles) || [], look: (account && account.look) || settings.localLook || null, username: account ? account.username : '', share: settings.sharePresence !== false, now: settings.sharePresence === false ? null : reactions.nowPlaying() },
+    me: { name: myName(), code: settings.friend ? settings.friend.code : '', signedIn: !!account, roles: (account && account.roles) || [], pics: (account && account.pics) || null, discordAvatar: (account && account.discordAvatar) || '', imgBase: ACCOUNT_API, display: (account && account.name) || '', steam: (account && account.steam) || null, discord: !!(account && account.discordLinked), look: (account && account.look) || settings.localLook || null, username: account ? account.username : '', share: settings.sharePresence !== false, now: settings.sharePresence === false ? null : reactions.nowPlaying() },
     version: app.getVersion(), ready: readyVersion, online: social.ok,
     bitty: { hours: Math.round((settings.minutesUsed || 0) / 6) / 10, days: settings.daysUsed || 0, live: live.length, earned, balance: bucks.balance(wallet) },
     achievements: achievements.view(settings.achievements || {}),
@@ -1477,6 +1490,8 @@ ipcMain.handle('hub:do', async (_e, { what, value, to } = {}) => {
     if (what === 'read') { if (settings.unread) { delete settings.unread[dest]; saveSettings(); } return { ok: true, state: hubState() }; }
     if (what === 'share') { settings.sharePresence = !!value; saveSettings(); socialSync(); return { ok: true, state: hubState() }; }
     if (what === 'call') return { error: 'Voice calls are coming in a later version.' };
+    if (what === 'centre' && v === 'account-page') { shell.openExternal('https://bitty-buddies.github.io/account.html'); return { ok: true, message: 'Opening your account page in your browser…' }; }
+    if (what === 'centre' && v === 'redeem') { openLicenceWindow('redeem'); return { ok: true }; }
     if (what === 'centre') { openShopWindow(['play', 'spawn', 'shop', 'packs', 'achievements', 'friends', 'settings', 'account'].includes(v) ? v : 'play'); return { ok: true }; }
     if (what === 'pack') { const p = PAID_PACKS.find(x => x.id === v && x.url); if (p) shell.openExternal(p.url); return { ok: true }; }
     if (what === 'update') { checkForUpdates(true); return { ok: true }; }
@@ -1485,12 +1500,14 @@ ipcMain.handle('hub:do', async (_e, { what, value, to } = {}) => {
     if (what === 'sync') { await socialSync(); return { ok: true, state: hubState() }; }
     if (what === 'look') {   // profile picture and banner: saved to your account, so the website shows the same
       const look = value && typeof value === 'object' ? value : {};
-      const body = { pet: typeof look.pet === 'string' ? look.pet : undefined, bg: look.bg, banner: look.banner, useDiscord: false };
-      if (!account || !ACCOUNT_API) { settings.localLook = { pet: body.pet, bg: body.bg, banner: body.banner }; saveSettings(); return { ok: true, message: 'Saved on this PC. Sign in to show it on your website profile too.', state: hubState() }; }
+      const bg = /^#[0-9a-f]{6}$/i.test(look.bg || '') ? look.bg : '#8FCBF0';
+      const avatar = ['upload', 'discord', 'pet'].includes(look.avatar) ? look.avatar : 'pet';
+      const body = { pet: typeof look.pet === 'string' ? look.pet : undefined, bg, banner: typeof look.banner === 'string' ? look.banner : 'meadow', avatar };
+      if (!account || !ACCOUNT_API) { settings.localLook = { pet: body.pet, bg: body.bg, banner: body.banner === 'custom' ? 'meadow' : body.banner }; saveSettings(); return { ok: true, message: 'Saved on this PC. Sign in to show it on your website profile too.', state: hubState() }; }
       const res = await net.fetch(`${ACCOUNT_API}/account/look`, { method: 'POST', headers: { authorization: `Bearer ${account.token}`, 'content-type': 'application/json' }, body: JSON.stringify(body) });
       const d = await res.json().catch(() => ({}));
       if (!res.ok) return { error: d.error || 'Couldn’t save your profile.', state: hubState() };
-      account.look = (d.user && d.user.look) || body; saveAccount();
+      account.look = (d.user && d.user.look) || body; account.pics = (d.user && d.user.pics) || account.pics; rolesSentAt = 0; saveAccount();
       return { ok: true, message: 'Profile saved. It shows on your website profile too.', state: hubState() };
     }
     if (what === 'signin') { openSignInWindow(); return { ok: true }; }

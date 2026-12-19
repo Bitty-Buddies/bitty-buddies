@@ -56,3 +56,41 @@
     document.getElementById('botd-blurb').textContent = pick.it.blurb ? pick.it.blurb.charAt(0).toUpperCase() + pick.it.blurb.slice(1) + '.' : '';
   }
 })();
+
+// Discord panel: online and member counts from the invite (always works), plus the faces of who's
+// online and the voice channels from the server widget (once it's switched on in Discord).
+(async () => {
+  const $ = id => document.getElementById(id);
+  if (!$('dc-counts')) return;
+  const fmt = n => Number(n).toLocaleString('en-GB');
+  try {
+    const inv = await (await fetch('https://discord.com/api/v10/invites/aCHyjABJG7?with_counts=true')).json();
+    if (inv.approximate_member_count) $('dc-counts').textContent = `${fmt(inv.approximate_presence_count || 0)} online · ${fmt(inv.approximate_member_count)} members. Help, sneak peeks, giveaways and other players' desktops.`;
+  } catch { /* keep the plain text */ }
+  let w;
+  try { const r = await fetch('https://discord.com/api/guilds/1570126208270860429/widget.json'); if (!r.ok) return; w = await r.json(); } catch { return; }
+  const people = $('dc-people');
+  const STATUS = { online: 'Online', idle: 'Away', dnd: 'Do not disturb' };
+  for (const m of (w.members || []).slice(0, 18)) {
+    const li = document.createElement('li');
+    const img = document.createElement('img'); img.alt = ''; img.loading = 'lazy'; img.src = m.avatar_url; img.referrerPolicy = 'no-referrer';
+    const dot = document.createElement('span'); dot.className = `dc-dot ${m.status}`; dot.title = STATUS[m.status] || 'Online';
+    const name = document.createElement('span'); name.className = 'dc-name'; name.textContent = m.username;
+    const game = document.createElement('span'); game.className = 'dc-game'; game.textContent = m.game && m.game.name ? m.game.name : (STATUS[m.status] || 'Online');
+    const t = document.createElement('div'); t.append(name, game);
+    const pic = document.createElement('span'); pic.className = 'dc-pic'; pic.append(img, dot);
+    li.append(pic, t); people.appendChild(li);
+  }
+  const extra = (w.presence_count || 0) - Math.min(18, (w.members || []).length);
+  if (extra > 0) { $('dc-more').textContent = `and ${fmt(extra)} more`; $('dc-more').hidden = false; }
+  const voice = (w.channels || []).sort((a, b) => a.position - b.position);
+  for (const c of voice) {
+    const li = document.createElement('li');
+    const inside = (w.members || []).filter(m => m.channel_id === c.id).length;
+    li.textContent = `🔊 ${c.name}`; if (inside) { const n = document.createElement('span'); n.textContent = ` ${inside} in`; li.appendChild(n); }
+    $('dc-voice').appendChild(li);
+  }
+  $('dc-voice-box').hidden = !voice.length;
+  if (w.instant_invite) $('dc-join').href = w.instant_invite;
+  $('dc-body').hidden = !(w.members || []).length && !voice.length;
+})();

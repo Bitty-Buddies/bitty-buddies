@@ -46,11 +46,60 @@
   function avatar(look, size, pres) {
     const a = el('span', 'ava' + (pres ? '' : ' pix')); a.style.width = a.style.height = size + 'px';
     a.style.background = (look && look.bg) || '#A8DEF7';
-    a.append(sprite((look && look.pet) || 'critters/pup', Math.round(size * 0.78)));
+    if (look && look.url) {
+      const img = el('img'); img.alt = ''; img.src = look.url; img.referrerPolicy = 'no-referrer';
+      img.onerror = () => { img.remove(); a.prepend(sprite((look && look.pet) || 'critters/pup', Math.round(size * 0.78))); };
+      a.append(img);
+    } else a.append(sprite((look && look.pet) || 'critters/pup', Math.round(size * 0.78)));
     if (pres) { a.style.overflow = 'visible'; a.append(el('span', 'pd ' + pres)); }
     return a;
   }
-  const friendLook = f => ({ pet: f.buddy && REG[f.buddy.id] ? f.buddy.id : 'critters/pup', bg: '#3A4566' });
+  const friendLook = f => {
+    const p = f.profile || {};
+    return { url: p.avatar || null, pet: p.pet && REG[p.pet] ? p.pet : f.buddy && REG[f.buddy.id] ? f.buddy.id : 'critters/pup', bg: p.bg || '#3A4566' };
+  };
+  // Your own picture: an uploaded or Discord picture when you've picked one, else your buddy.
+  const myLook = () => ({ ...(S.me.look || {}), url: S.me.pics && S.me.pics.avatar || null });
+  const myName = () => S.me.display || S.me.name;
+
+  // ---------- hover cards (like Steam's mini profile) ----------
+  let hcard = null, hT = 0;
+  function cardBg(p) {
+    const B = window.BBBanners || {};
+    if (p.hover) return `url("${p.hover}")`;
+    if (p.banner) return `url("${p.banner}")`;
+    return (B[p.bannerId] || B.meadow || {}).css || '#2E345C';
+  }
+  function showCard(anchor, data) {
+    clearTimeout(hT); if (hcard) hcard.remove();
+    const c = el('div', 'hcard pix'); c.setAttribute('role', 'tooltip');
+    const bg = el('div', 'bg'); const css = cardBg(data.profile || {});
+    if (css.startsWith('url(')) bg.style.backgroundImage = css; else bg.style.background = css;
+    const inn = el('div', 'in'); const row = el('div', 'row');
+    const t = el('div'); t.append(el('b', null, data.name));
+    if (data.pres) t.append(el('span', 'pres ' + data.pres.cls, data.pres.text));
+    row.append(avatar(data.look, 72), t); inn.append(row);
+    const rs = roleStrip(data.roles, true); if (rs) inn.append(rs);
+    const meta = el('div', 'meta');
+    if (data.badges && data.badges.n) meta.append(el('span', null, `🏆 ${data.badges.n} achievements`));
+    if (data.steam) meta.append(el('span', null, '🎮 On Steam'));
+    if (data.code) meta.append(el('span', null, `Code ${data.code}`));
+    if (meta.children.length) inn.append(meta);
+    c.append(bg, inn); document.body.append(c); hcard = c;
+    const r = anchor.getBoundingClientRect(), w = c.offsetWidth, h = c.offsetHeight;
+    let x = r.left - w - 10; if (x < 8) x = Math.min(window.innerWidth - w - 8, r.right + 10);
+    let y = Math.min(r.top, window.innerHeight - h - 8); if (y < 8) y = 8;
+    c.style.left = `${x}px`; c.style.top = `${y}px`;
+    requestAnimationFrame(() => c.classList.add('on'));
+  }
+  function hideCard() { hT = setTimeout(() => { if (hcard) { hcard.remove(); hcard = null; } }, 60); }
+  function withCard(anchor, data) {
+    anchor.addEventListener('mouseenter', () => showCard(anchor, data())); anchor.addEventListener('mouseleave', hideCard);
+    anchor.addEventListener('focus', () => showCard(anchor, data())); anchor.addEventListener('blur', hideCard);
+  }
+  const friendCard = f => () => ({ name: (f.profile && f.profile.name) || f.name, look: friendLook(f), pres: presence(f), roles: f.roles, badges: f.badges, steam: !!(f.profile && f.profile.steam), profile: f.profile || {} });
+  const meCard = () => ({ name: myName(), look: myLook(), pres: { text: 'Online', cls: 'on' }, roles: S.me.roles, badges: myBadges(), steam: !!S.me.steam, code: S.me.code,
+    profile: { hover: S.me.pics && S.me.pics.hover, banner: S.me.pics && S.me.pics.banner, bannerId: (S.me.look || {}).banner } });
 
   // A small strip of achievement badges: up to 3 icons plus the total.
   function badgeStrip(b, big) {
@@ -267,13 +316,18 @@
     const p = $('profPage'); p.textContent = '';
     const look = (editing && draft) ? draft : (S.me.look || {});
     const B = window.BBBanners || {};
-    const head = el('div', 'phead pix'); head.style.background = (B[look.banner] || B.meadow || {}).css || '#2E345C';
+    const head = el('div', 'phead pix');
+    if (look.banner === 'custom' && S.me.pics && S.me.pics.banner) head.style.background = `center / cover no-repeat url("${S.me.pics.banner}")`;
+    else head.style.background = (B[look.banner] || B.meadow || {}).css || '#2E345C';
+    const mode = look.avatar || (look.useDiscord === false ? 'pet' : 'discord');
+    const shownLook = { ...look, url: mode === 'upload' || mode === 'discord' ? (editing ? draftUrl(mode) : S.me.pics && S.me.pics.avatar) : null };
     const got = S.achievements.filter(x => !x.locked);
-    const info = el('div'); info.append(el('h1', null, S.me.name), el('div', 'sub', S.me.signedIn ? `Signed in as ${S.me.username}` : 'Not signed in'));
+    const info = el('div'); info.append(el('h1', null, myName()), el('div', 'sub', S.me.signedIn ? `Signed in as ${S.me.username}` : 'Not signed in'));
     const rs = roleStrip(S.me.roles, true); if (rs) info.append(rs);
     const bs = badgeStrip(myBadges(), true); if (bs) info.append(bs); else info.append(el('span', 'lvl pix', 'No achievements yet'));
-    head.append(avatar(look, 148), info);
-    head.append(btn(editing ? 'Cancel' : 'Edit profile', 'btn eb pix', () => { editing = !editing; const l = S.me.look || {}; draft = { pet: l.pet || 'critters/pup', bg: l.bg || '#8FCBF0', banner: l.banner || 'meadow' }; render(); }));
+    const big = avatar(shownLook, 148); big.tabIndex = 0; big.setAttribute('aria-label', 'Your hover card'); withCard(big, meCard);
+    head.append(big, info);
+    head.append(btn(editing ? 'Cancel' : 'Edit profile', 'btn eb pix', () => { editing = !editing; const l = S.me.look || {}; draft = { pet: l.pet || 'critters/pup', bg: l.bg || '#8FCBF0', banner: l.banner || 'meadow', avatar: l.avatar || (l.useDiscord === false ? 'pet' : S.me.discord ? 'discord' : 'pet') }; render(); }));
     p.append(head);
     if (editing) p.append(editor());
     const cols = el('div', 'cols'), w = el('div'), sd = el('div');
@@ -282,26 +336,48 @@
     if (!got.length) g.append(el('p', 'muted', 'Your first achievements show here.'));
     sc.append(g);
     const st = el('div', 'card pix'); st.append(el('h3', null, 'Stats'));
-    for (const [k, v] of [['Buddy Bucks earned', S.bitty.earned.toLocaleString('en-GB')], ['Hours with Bitty Buddies', String(S.bitty.hours)], ['Days used', String(S.bitty.days)], ['Friend code', S.me.code || '…']]) { const r = el('div', 'stat'); r.append(el('span', 'muted', k), el('b', null, v)); st.append(r); }
+    for (const [k, v] of [['Buddy Bucks earned', S.bitty.earned.toLocaleString('en-GB')], ['Hours with Bitty Buddies', String(S.bitty.hours)], ['Days used', String(S.bitty.days)], ['Friend code', S.me.code || '…'], ['Steam', S.me.steam ? `Linked${S.me.steam.name ? ` (${S.me.steam.name})` : ''}` : 'Not linked']]) { const r = el('div', 'stat'); r.append(el('span', 'muted', k), el('b', null, v)); st.append(r); }
     w.append(sc, st);
     const fc = el('div', 'card pix'); const fh = el('h3', null, 'Friends'); fh.append(el('small', null, String(S.friends.length))); fc.append(fh); for (const f of S.friends) fc.append(friendRow(f));
     if (!S.friends.length) fc.append(el('p', 'muted', 'No friends yet.'));
     sd.append(fc);
     cols.append(w, sd); p.append(cols);
   }
+  function draftUrl(mode) {
+    const L = S.me.look || {};
+    if (mode === 'upload') return L.avatarImg && S.me.imgBase ? `${S.me.imgBase}/img/${L.avatarImg}` : null;
+    if (mode === 'discord') return S.me.discordAvatar || null;
+    return null;
+  }
   function editor() {
     const e = el('div', 'editor pix');
     const radio = (b, on, label) => { b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(on)); b.setAttribute('aria-label', label); return b; };
     e.append(el('b', null, 'Profile picture'));
+    const L = S.me.look || {};
+    const modes = el('div', 'modes'); modes.setAttribute('role', 'radiogroup'); modes.setAttribute('aria-label', 'Which picture shows');
+    for (const [v, label, ok] of [['upload', 'My own picture', !!L.avatarImg], ['discord', 'My Discord picture', !!S.me.discord], ['pet', 'A buddy', true]]) {
+      if (!ok) continue;
+      const lab = el('label'); const r = el('input'); r.type = 'radio'; r.name = 'pmode'; r.checked = draft.avatar === v; r.onchange = () => { draft.avatar = v; render(); };
+      lab.append(r, document.createTextNode(label)); modes.append(lab);
+    }
+    e.append(modes);
     const pets = el('div', 'opts'); pets.setAttribute('role', 'radiogroup'); pets.setAttribute('aria-label', 'Profile picture');
-    for (const pt of S.pets.filter(x => /^(critters|winter|fantasy|serverroom|outbreak)\//.test(x.id)).slice(0, 30)) { const b = radio(btn('', 'pix', () => { draft.pet = pt.id; render(); }), draft.pet === pt.id, pt.name); b.append(sprite(pt.id, 40)); pets.append(b); }
+    for (const pt of S.pets.filter(x => /^(critters|winter|fantasy|serverroom|outbreak)\//.test(x.id)).slice(0, 30)) { const b = radio(btn('', 'pix', () => { draft.pet = pt.id; draft.avatar = 'pet'; render(); }), draft.pet === pt.id, pt.name); b.append(sprite(pt.id, 40)); pets.append(b); }
     e.append(pets, el('b', null, 'Background'));
     const sw = el('div', 'opts sw'); sw.setAttribute('role', 'radiogroup'); sw.setAttribute('aria-label', 'Background');
-    for (const c of ['#8FCBF0', '#6CBE4E', '#F2A93B', '#E0518E', '#8E5BD8', '#2E345C', '#C8392F', '#EEF3F7', '#2FA58B', '#7C573A']) { const b = radio(btn('', 'pix', () => { draft.bg = c; render(); }), draft.bg === c, `Background ${c}`); b.style.background = c; sw.append(b); }
+    for (const c of ['#8FCBF0', '#6CBE4E', '#F2A93B', '#E0518E', '#8E5BD8', '#2E345C', '#C8392F', '#EEF3F7', '#2FA58B', '#7C573A']) { const b = radio(btn('', 'pix', () => { draft.bg = c; render(); }), String(draft.bg).toUpperCase() === c, `Background ${c}`); b.style.background = c; sw.append(b); }
+    const any = el('input'); any.type = 'color'; any.value = /^#[0-9a-f]{6}$/i.test(draft.bg) ? draft.bg.toLowerCase() : '#8fcbf0'; any.setAttribute('aria-label', 'Any background colour'); any.title = 'Any colour';
+    any.onchange = () => { draft.bg = any.value.toUpperCase(); render(); };
+    sw.append(any);
     e.append(sw, el('b', null, 'Banner'));
     const bn = el('div', 'opts bn'); bn.setAttribute('role', 'radiogroup'); bn.setAttribute('aria-label', 'Banner');
+    if (L.bannerImg && S.me.pics && S.me.pics.banner) { const b = radio(btn('', 'pix', () => { draft.banner = 'custom'; render(); }), draft.banner === 'custom', 'My banner'); b.style.background = `center / cover no-repeat url("${S.me.pics.banner}")`; b.title = 'My banner'; bn.append(b); }
     for (const [id, b0] of Object.entries(window.BBBanners || {})) { const b = radio(btn('', 'pix', () => { draft.banner = id; render(); }), draft.banner === id, b0.name); b.style.background = b0.css; b.title = b0.name; bn.append(b); }
     e.append(bn);
+    const up = el('div'); up.style.cssText = 'display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:4px 0 8px';
+    up.append(btn('Upload a picture, banner or hover picture…', 'btn pix', () => window.hub.act('centre', 'account-page')), el('span', 'muted', 'Opens your account page. GIFs work too.'));
+    up.lastChild.style.fontSize = '13px';
+    if (S.me.signedIn) e.append(up);
     const row = el('div'); row.style.cssText = 'display:flex;gap:12px;align-items:center;flex-wrap:wrap';
     const note = el('span', 'muted', S.me.signedIn ? 'Saves to your Bitty Buddies account, so your website profile matches.' : 'Sign in (Control Centre → Account) to show it on your website profile too.'); note.style.fontSize = '13px';
     row.append(btn('Save profile', 'btn go pix', async () => { const r = await window.hub.act('look', draft); if (!r.error) { editing = false; toast(S.me.signedIn ? 'Saved. Your website profile shows it too.' : 'Saved on this PC.'); } result(r); }), note);
@@ -319,6 +395,7 @@
     const rs = roleStrip(f.roles); if (rs) { rs.removeAttribute('role'); rs.removeAttribute('aria-label'); top.append(rs); }
     if (f.unread) top.append(el('span', 'unread', String(f.unread)));
     t.append(top, el('span', 'pres ' + pr.cls, pr.text)); r.append(t);
+    withCard(r, friendCard(f));
     return r;
   }
   function layoutDock() {
@@ -337,8 +414,8 @@
     const focusId = document.activeElement && document.activeElement.id;
     const keep = $('addCode') ? $('addCode').value : '';
     d.textContent = '';
-    const head = el('div', 'dhead'); head.append(avatar(S.me.look, 42, 'on'));
-    const me = el('div', 'grow'); const top = el('span', 'frtop'); top.append(el('b', null, S.me.name));
+    const head = el('div', 'dhead'); const myAva = avatar(myLook(), 42, 'on'); myAva.tabIndex = 0; myAva.setAttribute('aria-label', 'Your hover card'); withCard(myAva, meCard); head.append(myAva);
+    const me = el('div', 'grow'); const top = el('span', 'frtop'); top.append(el('b', null, myName()));
     const mr = roleStrip(S.me.roles); if (mr) top.append(mr);
     me.append(top, el('span', 'pres', `Friend code ${S.me.code || '…'}`));
     head.append(me, iconBtn('Close friends', ICON.x, () => { dockOpen = false; render(); }, 'x'));
@@ -412,9 +489,10 @@
   function render(full) {
     if (!S) return;
     $('pageTitle').textContent = TITLES[view];
-    $('meName').textContent = S.me.name;
+    $('meName').textContent = myName();
     $('meBucks').textContent = `${S.bitty.balance.toLocaleString('en-GB')} Buddy Bucks`;
-    const ma = $('meAva'); ma.textContent = ''; ma.style.background = (S.me.look && S.me.look.bg) || '#A8DEF7'; ma.append(sprite((S.me.look && S.me.look.pet) || 'critters/pup', 26));
+    const ma = $('meAva'); ma.textContent = ''; ma.style.background = (S.me.look && S.me.look.bg) || '#A8DEF7';
+    if (S.me.pics && S.me.pics.avatar) { const im = el('img'); im.alt = ''; im.src = S.me.pics.avatar; im.style.cssText = 'width:100%;height:100%;object-fit:cover'; ma.append(im); } else ma.append(sprite((S.me.look && S.me.look.pet) || 'critters/pup', 26));
     const dl = $('downloads'); dl.textContent = S.ready ? `Update ${S.ready} is ready. Restart to install.` : `Bitty Buddies ${S.version} is up to date`; dl.classList.toggle('ready', !!S.ready);
     // Don't rebuild the page under someone using a picker or typing on it.
     const busy = !full && document.activeElement && document.activeElement.closest && document.activeElement.closest('.scrollv') && /SELECT|INPUT/.test(document.activeElement.tagName);

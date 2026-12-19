@@ -27,6 +27,7 @@
       joined.textContent = m.joined ? `Joined ${new Date(m.joined).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' })}` : '';
       const book = document.createElement('a'); book.className = 'member-book'; book.href = `buddybook.html?u=${encodeURIComponent(m.username)}`; book.textContent = '📖 Buddy Book';
       li.append(av, name, handle, chips, joined, book);
+      BBHoverCard(li, m, badges);
       grid.appendChild(li);
     }
     if (!shown.length) { const li = document.createElement('li'); li.className = 'member-empty'; li.textContent = 'No members match.'; grid.appendChild(li); }
