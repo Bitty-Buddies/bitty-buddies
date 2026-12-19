@@ -358,7 +358,6 @@
       if (!list) return;
       things.length = 0; particles.length = 0;
       for (const [p, k, f] of list) if (PACKS[p] && PACKS[p].items[k]) things.push(new Thing(p, k, f * Math.max(1, W - 100)));
-      if (name === 'party') things.forEach(t => { if (!t.build) t.set('walk', rand(3, 6)); });
     },
     speed(n) { speed = Math.max(0, Number(n) || 0); }
   };
