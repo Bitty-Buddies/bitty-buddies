@@ -651,7 +651,7 @@ ipcMain.handle('centre:do', (_e, what) => {
   else if (what === 'licence') openLicenceWindow('key');
   else if (what === 'redeem') openLicenceWindow('redeem');
   else if (what === 'account-page') shell.openExternal(ACCOUNT_PAGE);
-  else if (what === 'restart' && readyVersion && autoUpdater) setImmediate(() => autoUpdater.quitAndInstall());
+  else if (what === 'restart' && readyVersion && autoUpdater) setImmediate(() => installUpdate());
   else if (what === 'update') checkForUpdates(true);
   else if (what === 'discord') shell.openExternal(DISCORD_INVITE);
   else if (what === 'stream') openStream();
@@ -883,7 +883,7 @@ function buildTrayMenu() {
     { label: '🛒 Get more packs…', click: () => openShopWindow('packs') },
     { type: 'separator' },
     // Updates check and download by themselves; the tray only shows up once one is ready to install.
-    ...(readyVersion ? [{ label: `🎉 Restart to update to v${readyVersion}`, click: () => setImmediate(() => autoUpdater.quitAndInstall()) }] : []),
+    ...(readyVersion ? [{ label: `🎉 Restart to update to v${readyVersion}`, click: () => setImmediate(() => installUpdate()) }] : []),
     { label: 'Report a problem…', click: openReportWindow },
     { label: 'Quit', click: () => app.quit() }
   ]);
@@ -908,6 +908,23 @@ let autoUpdater = null;
 let readyVersion = null;   // an update that has downloaded and is waiting for a restart
 let lastAutoCheck = 0;
 
+// Restarting to update opens the Bitty Buddies Updater (the installer's window, shipped in resources/updater):
+// it waits for the app to close, installs the downloaded update with a progress bar, then starts the app again.
+// If it's missing for any reason, the standard update install runs instead.
+let downloadedFile = null;
+function installUpdate() {
+  const updater = path.join(process.resourcesPath || '', 'updater', 'Bitty Buddies Updater.exe');
+  try {
+    if (downloadedFile && fs.existsSync(downloadedFile) && fs.existsSync(updater)) {
+      require('child_process').spawn(updater, ['--update', downloadedFile], { detached: true, stdio: 'ignore' }).unref();
+      autoUpdater.autoInstallOnAppQuit = false;   // the updater does it
+      saveWallet();
+      app.quit();
+      return;
+    }
+  } catch { /* fall back below */ }
+  autoUpdater.quitAndInstall();
+}
 function setupUpdates() {
   if (!app.isPackaged) return;
   autoUpdater = require('electron-updater').autoUpdater; // loaded lazily: only the installed app needs it
@@ -922,6 +939,7 @@ function setupUpdates() {
     manualCheck = false;
   });
   autoUpdater.on('update-downloaded', async info => {
+    if (info && info.downloadedFile) downloadedFile = info.downloadedFile;
     if (readyVersion === info.version) return; // already told them about this one
     readyVersion = info.version;
     buildTrayMenu();
@@ -930,7 +948,7 @@ function setupUpdates() {
       message: `Bitty Buddies ${info.version} is ready`,
       detail: 'Restart to finish updating (or it will install next time you quit).'
     });
-    if (r.response === 0) setImmediate(() => autoUpdater.quitAndInstall());
+    if (r.response === 0) setImmediate(() => installUpdate());
   });
   autoUpdater.on('error', err => {
     if (manualCheck) dialog.showErrorBox('Update check failed', String((err && err.message) || err));

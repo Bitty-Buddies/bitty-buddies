@@ -25,7 +25,46 @@ namespace BittyBuddiesInstaller
         public MainWindow()
         {
             InitializeComponent();
-            Loaded += (s, e) => Welcome(); // Start the installer once the window is showing.
+            // "--update <setup.exe>": the app downloaded an update and handed it over, so show this window while it installs.
+            string[] args = Environment.GetCommandLineArgs();
+            int i = Array.IndexOf(args, "--update");
+            if (i >= 0 && i + 1 < args.Length) { Title = "Bitty Buddies Updater"; Loaded += (s, e) => Update(args[i + 1]); }
+            else Loaded += (s, e) => Welcome(); // Start the installer once the window is showing.
+        }
+
+        private protected async void Update(string setupPath)
+        {
+            try
+            {
+                controller = await this.ShowProgressAsync("Updating Bitty Buddies...", "Getting ready...");
+                controller.SetCancelable(false);
+                controller.SetIndeterminate();
+                await Task.Run(() =>
+                {
+                    if (!File.Exists(setupPath)) throw new FileNotFoundException("The downloaded update is missing.", setupPath);
+                    // Wait for Bitty Buddies to close (it quits as soon as it starts us).
+                    controller.SetMessage("Waiting for Bitty Buddies to close...");
+                    for (int t = 0; t < 60 && Process.GetProcessesByName("Bitty Buddies").Length > 0; t++) Thread.Sleep(500);
+                    controller.SetMessage("Installing the update...");
+                    using (Process setup = Process.Start(new ProcessStartInfo(setupPath, "/S --updated") { UseShellExecute = false }))
+                    {
+                        setup.WaitForExit();
+                        if (setup.ExitCode != 0) throw new Exception("The Bitty Buddies setup stopped with code " + setup.ExitCode + ".");
+                    }
+                    controller.SetMessage("Starting Bitty Buddies..."); Thread.Sleep(600);
+                });
+                await controller.CloseAsync();
+                if (File.Exists(InstalledExe)) Process.Start(InstalledExe);
+                Environment.Exit(0);
+            }
+            catch (Exception ex)
+            {
+                if (controller != null && controller.IsOpen) await controller.CloseAsync();
+                await this.ShowMessageAsync("Something went wrong", "The update couldn't be installed. Bitty Buddies will try again next time it starts.\n\nIf this keeps happening, download Bitty Buddies again from bitty-buddies.github.io.", MessageDialogStyle.Affirmative);
+                try { File.WriteAllText(Path.Combine(Path.GetTempPath(), "Bitty-Buddies-Update-Error.log"), ex.ToString()); } catch { }
+                if (File.Exists(InstalledExe)) Process.Start(InstalledExe);
+                Environment.Exit(0);
+            }
         }
 
         private protected async void Welcome()

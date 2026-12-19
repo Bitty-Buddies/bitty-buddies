@@ -79,6 +79,18 @@ jobs:
 
       - run: npm ci
 
+      # The Bitty Buddies Updater: the installer's window without a setup built in. The app ships with it
+      # (resources/updater) and opens it to show progress while a downloaded update installs.
+      - name: Build the updater window
+        shell: pwsh
+        run: |
+          $msbuild = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -requires Microsoft.Component.MSBuild -find "MSBuild\**\Bin\MSBuild.exe" | Select-Object -First 1
+          & $msbuild installer/BittyBuddiesInstaller.sln /t:Restore /p:RestorePackagesConfig=true /v:minimal
+          & $msbuild installer/BittyBuddiesInstaller.sln /t:Rebuild /p:Configuration=Release "/p:Platform=Any CPU" /p:NoPayload=true "/p:OutputPath=bin\Updater\" /m /v:minimal
+          if ($LASTEXITCODE) { throw "updater build failed" }
+          New-Item -ItemType Directory -Force build/updater | Out-Null
+          Copy-Item "installer/BittyBuddiesInstaller/bin/Updater/Bitty Buddies Updater.exe" "build/updater/Bitty Buddies Updater.exe"
+
       - name: Build and publish a new release
         if: needs.tag.outputs.inplace != 'true' && needs.tag.outputs.test != 'true'
         run: npx electron-builder --publish always
@@ -109,7 +121,7 @@ jobs:
           Copy-Item dist/Bitty-Buddies-Setup.exe installer/BittyBuddiesInstaller/payload/Setup.exe
           $msbuild = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -requires Microsoft.Component.MSBuild -find "MSBuild\**\Bin\MSBuild.exe" | Select-Object -First 1
           & $msbuild installer/BittyBuddiesInstaller.sln /t:Restore /p:RestorePackagesConfig=true /v:minimal
-          & $msbuild installer/BittyBuddiesInstaller.sln /p:Configuration=Release "/p:Platform=Any CPU" /m /v:minimal
+          & $msbuild installer/BittyBuddiesInstaller.sln /t:Rebuild /p:Configuration=Release "/p:Platform=Any CPU" /m /v:minimal
           Copy-Item "installer/BittyBuddiesInstaller/bin/Release/Bitty Buddies Installer.exe" dist/Bitty-Buddies-Installer.exe
           gh release upload "${{ needs.tag.outputs.tag }}" dist/Bitty-Buddies-Installer.exe --clobber --repo "$env:GITHUB_REPOSITORY"
 

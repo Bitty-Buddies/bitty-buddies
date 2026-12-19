@@ -8,7 +8,9 @@
     <ProjectGuid>{6B1C2A7E-3D4F-4E8A-9C21-B7D5A1E0F342}</ProjectGuid>
     <OutputType>WinExe</OutputType>
     <RootNamespace>BittyBuddiesInstaller</RootNamespace>
-    <AssemblyName>Bitty Buddies Installer</AssemblyName>
+    <AssemblyName Condition="'$(NoPayload)' != 'true'">Bitty Buddies Installer</AssemblyName>
+    <!-- Built with /p:NoPayload=true: a small updater the app ships with, which shows this window while an update installs. -->
+    <AssemblyName Condition="'$(NoPayload)' == 'true'">Bitty Buddies Updater</AssemblyName>
     <TargetFrameworkVersion>v4.8</TargetFrameworkVersion>
     <FileAlignment>512</FileAlignment>
     <ProjectTypeGuids>{60dc8134-eba5-43b8-bcc9-bb4bc16c2548};{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}</ProjectTypeGuids>
@@ -254,7 +256,7 @@
   </ItemGroup>
   <ItemGroup>
     <Resource Include="icon.ico" />
-    <EmbeddedResource Include="payload\Setup.exe">
+    <EmbeddedResource Include="payload\Setup.exe" Condition="'$(NoPayload)' != 'true'">
       <LogicalName>Setup.exe</LogicalName>
     </EmbeddedResource>
   </ItemGroup>
