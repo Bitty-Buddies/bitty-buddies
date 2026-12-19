@@ -62,6 +62,20 @@
     s.setAttribute('role', 'img');
     return s;
   }
+  // Role badges from the account server (Founder, Admin, Dev, Mod, Supporter…). Small = icon squares; big = labelled pills.
+  const inkFor = hex => { const n = parseInt(String(hex || '#3A4566').slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255; return (0.299 * r + 0.587 * g + 0.114 * b) > 150 ? '#14182A' : '#FFFFFF'; };
+  function roleStrip(roles, big) {
+    if (!roles || !roles.length) return null;
+    const s = el('span', 'roles' + (big ? ' big' : ''));
+    for (const r of roles) {
+      const p = el('span', 'role pix', big ? `${r.emoji} ${r.label}` : r.emoji);
+      p.style.background = r.color; p.style.color = inkFor(r.color); p.title = r.label;
+      if (!big) p.setAttribute('aria-hidden', 'true');
+      s.append(p);
+    }
+    if (!big) { s.setAttribute('role', 'img'); s.setAttribute('aria-label', roles.map(r => r.label).join(', ')); }
+    return s;
+  }
   function myBadges() {
     const got = S.achievements.filter(a => !a.locked).sort((a, z) => (z.at || 0) - (a.at || 0));
     return { n: got.length, show: got.slice(0, 3) };
@@ -233,6 +247,7 @@
       const row = el('div', 'row'); const t = el('div'); t.style.cssText = 'flex:1;min-width:0';
       t.append(el('b', null, f.name), el('span', 'pres ' + pr.cls, pr.cls === 'game' ? 'In a game' : pr.cls === 'music' ? 'Listening' : 'Online'));
       row.append(avatar(friendLook(f), 44, pr.cls), t); c.append(row);
+      const rs = roleStrip(f.roles, true); if (rs) c.append(rs);
       if (f.now) c.append(el('div', 'np pres ' + pr.cls, pr.text));
       const bs = badgeStrip(f.badges, true); if (bs) c.append(bs);
       const acts = el('div', 'acts'); acts.append(btn('Message', 'btn pix', () => openChat(f.code)), btn('Send a pet', 'btn go pix', async () => result(await window.hub.act('invite', '', f.code))));
@@ -255,15 +270,16 @@
     const head = el('div', 'phead pix'); head.style.background = (B[look.banner] || B.meadow || {}).css || '#2E345C';
     const got = S.achievements.filter(x => !x.locked);
     const info = el('div'); info.append(el('h1', null, S.me.name), el('div', 'sub', S.me.signedIn ? `Signed in as ${S.me.username}` : 'Not signed in'));
-    const bs = badgeStrip(myBadges(), true); if (bs) info.append(bs); else info.append(el('span', 'lvl pix', 'No badges yet'));
+    const rs = roleStrip(S.me.roles, true); if (rs) info.append(rs);
+    const bs = badgeStrip(myBadges(), true); if (bs) info.append(bs); else info.append(el('span', 'lvl pix', 'No achievements yet'));
     head.append(avatar(look, 148), info);
     head.append(btn(editing ? 'Cancel' : 'Edit profile', 'btn eb pix', () => { editing = !editing; const l = S.me.look || {}; draft = { pet: l.pet || 'critters/pup', bg: l.bg || '#8FCBF0', banner: l.banner || 'meadow' }; render(); }));
     p.append(head);
     if (editing) p.append(editor());
     const cols = el('div', 'cols'), w = el('div'), sd = el('div');
-    const sc = el('div', 'card pix'); const sh = el('h3', null, 'Badges'); sh.append(el('small', null, `${got.length} of ${S.achievements.length}`)); sc.append(sh);
+    const sc = el('div', 'card pix'); const sh = el('h3', null, 'Achievements'); sh.append(el('small', null, `${got.length} of ${S.achievements.length}`)); sc.append(sh);
     const g = el('div', 'badges'); for (const a of [...got].sort((a, z) => (z.at || 0) - (a.at || 0))) { const d = el('div', 'badge pix'); const t = el('div'); t.append(el('b', null, a.name), el('span', null, a.at ? `Unlocked ${new Date(a.at).toLocaleDateString('en-GB')}` : '')); d.append(el('span', 'ic pix', a.icon), t); g.append(d); }
-    if (!got.length) g.append(el('p', 'muted', 'Your first badges show here.'));
+    if (!got.length) g.append(el('p', 'muted', 'Your first achievements show here.'));
     sc.append(g);
     const st = el('div', 'card pix'); st.append(el('h3', null, 'Stats'));
     for (const [k, v] of [['Buddy Bucks earned', S.bitty.earned.toLocaleString('en-GB')], ['Hours with Bitty Buddies', String(S.bitty.hours)], ['Days used', String(S.bitty.days)], ['Friend code', S.me.code || '…']]) { const r = el('div', 'stat'); r.append(el('span', 'muted', k), el('b', null, v)); st.append(r); }
@@ -297,9 +313,10 @@
   function friendRow(f) {
     const pr = presence(f);
     const r = btn('', 'fr' + (f.online && f.mutual ? '' : ' off'), () => openChat(f.code));
-    r.setAttribute('aria-label', `Chat with ${f.name}: ${pr.text}${f.badges && f.badges.n ? `, ${f.badges.n} achievements` : ''}${f.unread ? `, ${f.unread} new` : ''}`);
+    r.setAttribute('aria-label', `Chat with ${f.name}${(f.roles || []).length ? ` (${f.roles.map(x => x.label).join(', ')})` : ''}: ${pr.text}${f.badges && f.badges.n ? `, ${f.badges.n} achievements` : ''}${f.unread ? `, ${f.unread} new` : ''}`);
     r.append(avatar(friendLook(f), 36, f.mutual ? pr.cls : 'off'));
     const t = el('span', 'grow'); const top = el('span', 'frtop'); top.append(el('b', null, f.name));
+    const rs = roleStrip(f.roles); if (rs) { rs.removeAttribute('role'); rs.removeAttribute('aria-label'); top.append(rs); }
     if (f.unread) top.append(el('span', 'unread', String(f.unread)));
     const bs = badgeStrip(f.badges); if (bs) { bs.removeAttribute('role'); bs.removeAttribute('aria-label'); top.append(bs); }
     t.append(top, el('span', 'pres ' + pr.cls, pr.text)); r.append(t);
@@ -323,6 +340,7 @@
     d.textContent = '';
     const head = el('div', 'dhead'); head.append(avatar(S.me.look, 42, 'on'));
     const me = el('div', 'grow'); const top = el('span', 'frtop'); top.append(el('b', null, S.me.name));
+    const mr = roleStrip(S.me.roles); if (mr) top.append(mr);
     const mb = badgeStrip(myBadges()); if (mb) top.append(mb);
     me.append(top, el('span', 'pres', `Friend code ${S.me.code || '…'}`));
     head.append(me, iconBtn('Close friends', ICON.x, () => { dockOpen = false; render(); }, 'x'));
@@ -361,7 +379,7 @@
     const pr = presence(f);
     const head = el('div', 'dhead');
     head.append(iconBtn('Back to friends', ICON.back, () => { chatWith = null; render(); }, 'x'), avatar(friendLook(f), 42, f.mutual ? pr.cls : 'off'));
-    const t = el('div', 'grow'); const top = el('span', 'frtop'); top.append(el('b', null, f.name)); const bs = badgeStrip(f.badges); if (bs) top.append(bs);
+    const t = el('div', 'grow'); const top = el('span', 'frtop'); top.append(el('b', null, f.name)); const rs = roleStrip(f.roles); if (rs) top.append(rs); const bs = badgeStrip(f.badges); if (bs) top.append(bs);
     t.append(top, el('span', 'pres ' + pr.cls, pr.text)); head.append(t);
     head.append(iconBtn('Close friends', ICON.x, () => { chatWith = null; dockOpen = false; render(); }, 'x'));
     const tools = el('div', 'ctools');

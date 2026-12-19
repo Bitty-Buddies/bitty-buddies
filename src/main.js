@@ -408,6 +408,8 @@ function syncAccount({ announce = false } = {}) {
     account.username = data.user ? data.user.username : account.username;
     account.discordLinked = !!(data.user && data.user.discord);
     account.look = (data.user && data.user.look) || null;            // profile picture and banner (website and Bitty Hub)
+    // Role badges (Founder, Admin, Dev, Mod, Supporter…) for the Bitty Hub profile.
+    account.roles = ((data.user && data.user.shownBadges) || []).map(id => (data.badges || []).find(b => b.id === id)).filter(Boolean).map(b => ({ id: b.id, emoji: b.emoji, label: b.label, color: b.color }));
     pushHub();
     saveAccount();
     discordPerkCheck(!!data.discordMember);
@@ -1319,10 +1321,18 @@ function logActivity(text) {
   settings.activity = [{ text, at: new Date().toISOString() }, ...(settings.activity || [])].slice(0, 30);
 }
 const myName = () => settings.friendName || (account && account.username) || 'A friend';
+let rolesSentAt = 0, rolesFor = null;
 async function socialPost(route, body) {
   const me = await friendCode();
   if (!me || !SOCIAL_API) throw new Error('Friends aren’t available right now. Check you’re online.');
-  const res = await net.fetch(`${SOCIAL_API}/${route}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: me.code, secret: me.secret, ...body }) });
+  const headers = { 'content-type': 'application/json' };
+  // Every 10 minutes (or after signing in or out) the server checks your account and shows friends your role badges.
+  const who = account ? account.token : '';
+  if (route === 'sync' && (Date.now() - rolesSentAt > 600000 || rolesFor !== who)) {
+    body = { ...body, roles: true }; if (who) headers.authorization = `Bearer ${who}`;
+    rolesSentAt = Date.now(); rolesFor = who;
+  }
+  const res = await net.fetch(`${SOCIAL_API}/${route}`, { method: 'POST', headers, body: JSON.stringify({ code: me.code, secret: me.secret, ...body }) });
   const d = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(d.error || 'The friends server said no.');
   return d;
@@ -1375,11 +1385,11 @@ function hubState() {
   const fr = (settings.friends || []).map(code => {
     const sv = social.friends[code] || {}, card = friendCards[code];
     return { code, name: sv.name || (card && card.by) || code, mutual: !!sv.mutual, online: !!sv.online, now: sv.now || null, seen: sv.seen || null,
-      buddy: card ? { id: card.id, name: card.name } : null, badges: badgeView(sv.badges), unread: (settings.unread || {})[code] || 0, chat: (settings.chats || {})[code] || [] };
+      buddy: card ? { id: card.id, name: card.name } : null, badges: badgeView(sv.badges), roles: Array.isArray(sv.roles) ? sv.roles : [], unread: (settings.unread || {})[code] || 0, chat: (settings.chats || {})[code] || [] };
   });
   const earned = Object.values(wallet.earned || {}).reduce((a, b) => a + (Number(b) || 0), 0);
   return {
-    me: { name: myName(), code: settings.friend ? settings.friend.code : '', signedIn: !!account, look: (account && account.look) || settings.localLook || null, username: account ? account.username : '', share: settings.sharePresence !== false, now: settings.sharePresence === false ? null : reactions.nowPlaying() },
+    me: { name: myName(), code: settings.friend ? settings.friend.code : '', signedIn: !!account, roles: (account && account.roles) || [], look: (account && account.look) || settings.localLook || null, username: account ? account.username : '', share: settings.sharePresence !== false, now: settings.sharePresence === false ? null : reactions.nowPlaying() },
     version: app.getVersion(), ready: readyVersion, online: social.ok,
     bitty: { hours: Math.round((settings.minutesUsed || 0) / 6) / 10, days: settings.daysUsed || 0, live: live.length, earned, balance: bucks.balance(wallet) },
     achievements: achievements.view(settings.achievements || {}),

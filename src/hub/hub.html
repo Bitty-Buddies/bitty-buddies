@@ -222,6 +222,12 @@
     .bstrip.big { gap: 4px; margin-top: 8px; }
     .bstrip.big .bi { width: 30px; height: 30px; font-size: 17px; --px: 3px; }
     .bstrip.big .bn { line-height: 30px; padding: 0 10px; font-size: 13px; }
+    /* Role badges (Founder, Admin, Dev…) */
+    .roles { display: inline-flex; align-items: center; gap: 3px; flex: none; }
+    .roles .role { width: 18px; height: 18px; display: grid; place-items: center; font-size: 11px; line-height: 1; --px: 2px; }
+    .roles.big { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .roles.big .role { width: auto; height: 26px; padding: 0 10px; font-size: 12px; font-weight: 800; --px: 3px; }
+    .pal .roles.big { margin-top: 0; }
     #toast { position: absolute; top: 64px; right: 20px; z-index: 9; max-width: 420px; padding: 12px 14px; background: var(--raised); border-left: 4px solid var(--sky); color: var(--hi); box-shadow: 0 8px 24px rgba(0,0,0,.45); display: none; }
     #toast.show { display: block; }
     @media (prefers-reduced-motion: reduce) { .switch::after { transition: none; } }
