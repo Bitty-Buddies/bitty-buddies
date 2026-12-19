@@ -725,7 +725,7 @@ body.wiki { background: #1D2026; color: #E7ECF2; }
 .wk-head h2 { margin: 0; }
 .wk-head a { margin-left: auto; font-weight: 700; }
 .wk-date { color: #8E98A6; font-size: .94rem; }
-.wk-board { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 14px; }
+.wk-board { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr)); gap: 14px; }
 .wk-col { padding: 22px; border-radius: 12px; background: #252A33; border: 1px solid #333A45; }
 .wk-col ul { margin: 0; padding-left: 20px; }
 .wk-col.now { background: #1F2B22; border-color: #2F4A33; } .wk-col.now h3 { color: #9BE07E; } .wk-col.now li { color: #D5E6D2; }
