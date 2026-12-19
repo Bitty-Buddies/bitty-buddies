@@ -3,76 +3,107 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Bitty Buddies: pixel pets for your desktop</title>
-  <meta name="description" content="Tiny pixel pets that wander along the bottom of your screen. Free for Windows, with extra paid packs.">
+  <title>Bitty Buddies: tiny pixel pets for your Windows desktop</title>
+  <meta name="description" content="Free pixel buddies that walk along your taskbar, nap, chase your cursor and play with each other. Packs, what's coming next, and answers to common questions.">
   <meta property="og:title" content="Bitty Buddies">
-  <meta property="og:description" content="Tiny pixel pets that wander along the bottom of your screen.">
+  <meta property="og:description" content="Tiny pixel pets for your Windows desktop.">
   <meta property="og:image" content="banner.png">
   <link rel="icon" href="favicon.ico" sizes="48x48">
   <link rel="icon" href="favicon-32.png" type="image/png" sizes="32x32">
   <link rel="icon" href="icon-192.png" type="image/png" sizes="192x192">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="manifest" href="site.webmanifest">
-  <meta name="theme-color" content="#2E345C">
+  <meta name="theme-color" content="#1D2026">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500;700&family=Nunito:wght@500;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=202612122215">
+  <link rel="stylesheet" href="style.css?v=202612190030">
 </head>
-<body data-page="home">
+<body data-page="home" class="wiki">
   <header id="site-header"></header>
-  <script src="chrome.js?v=202612122215"></script>
+  <script src="chrome.js?v=202612190030"></script>
 
-  <section class="hero" id="top">
-    <div class="clouds" aria-hidden="true"></div>
-    <div class="hero-copy">
-      <h1>Bitty Buddies</h1>
-      <p class="tagline">Tiny pixel pets that wander along the bottom of your screen while you work.</p>
-      <div class="cta">
-        <a class="btn grass" href="https://github.com/Bitty-Buddies/bitty-buddies/releases/latest/download/Bitty-Buddies-Installer.exe" data-download>Download for Windows</a>
-        <a class="btn stone" href="packs.html">See the packs</a>
-        <a class="btn discord" href="https://discord.gg/aCHyjABJG7">Join the Discord<span class="discord-count" hidden></span></a>
-        <a class="btn donate-cta" href="https://www.paypal.me/BittyBuddies" rel="noopener" target="_blank">♥ Donate with PayPal</a>
+  <main id="top" class="wk">
+    <!-- hero -->
+    <section class="wk-hero">
+      <div class="wk-hero-copy">
+        <h1>Bitty Buddies<span>tiny pixel pets for your Windows desktop</span></h1>
+        <p class="wk-lede">Free pixel buddies that walk along your taskbar, nap, chase your cursor and play with each other. Everything about the app is on this page: the packs, what's coming next, and answers to the questions people ask most.</p>
+        <div class="wk-cta">
+          <a class="wk-btn go" href="https://github.com/Bitty-Buddies/bitty-buddies/releases/latest/download/Bitty-Buddies-Installer.exe" data-download>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 20h16"/></svg>Download for Windows</a>
+          <a class="wk-btn" href="packs.html">Browse the packs</a>
+          <a class="wk-btn" href="https://discord.gg/aCHyjABJG7">Join the Discord<span class="discord-count" hidden></span></a>
+        </div>
+        <p class="wk-small">Free for Windows 10 and 11, and it updates itself. <a href="https://www.paypal.me/BittyBuddies" rel="noopener" target="_blank">Donations</a> help keep Bitty Buddies going.</p>
       </div>
-      <p class="small">Free for Windows 10 and 11, and it updates itself. Donations help fund Bitty Buddies, keep it going and could help bring it to the Play Store and App Store.</p>
+      <div class="wk-hero-art" aria-hidden="true"><canvas data-sprite="builds/windmill" data-scale="9"></canvas><canvas data-sprite="critters/pup" data-scale="6"></canvas><canvas data-sprite="critters/kit" data-scale="6"></canvas></div>
+    </section>
+
+    <div class="wk-stages">
+      <a class="wk-card" href="#packs"><span class="wk-code free">Free</span><b>Critters and Jolly Winter</b><span>Start with these, no account needed</span></a>
+      <a class="wk-card" href="packs.html"><span class="wk-code paid">Packs</span><b>Fantasy, Server Room, Outbreak</b><span>One key unlocks a pack on your PC</span></a>
+      <a class="wk-card" href="#updates"><span class="wk-code latest">Latest</span><b>Version 1.3.3</b><span>Updates install by themselves</span></a>
+      <a class="wk-card" href="#status"><span class="wk-code next">Coming next</span><b>Version 1.4</b><span>Skin buddies, friend visits and more</span></a>
     </div>
-    <canvas id="meadow" aria-label="Pixel pets wandering on grass. Click one to make it jump, or drag to throw it."></canvas>
-    <p class="hint" aria-hidden="true">Psst, click a buddy. Or pick one up.</p>
-  </section>
 
-  <main>
-    <section class="layer dirt" id="buddies">
-      <div class="wrap split">
-        <div class="split-side">
-          <h2>Meet the buddies</h2>
-          <p class="lede">Spawn as many as you like from the tray menu. Each one has its own walk, nap and personality.</p>
-          <p class="detail-card" id="detail" aria-live="polite">Hover or tap a slot to see who's who.</p>
+    <!-- live desktop -->
+    <section id="desktop" class="wk-sec" aria-labelledby="desk-h">
+      <h2 id="desk-h">See it live</h2>
+      <p class="wk-sub">A slice of a desktop with real buddies on it. Click one to make it jump, or pick it up and throw it. Pick a mode to see what they get up to.</p>
+      <div class="wk-panel">
+        <div class="wk-panel-bar">
+          <span class="wk-panel-title">Your desktop</span>
+          <span class="wk-panel-speed">Speed</span>
+          <div class="wk-seg" role="group" aria-label="Speed" id="speed">
+            <button type="button" data-speed="0" aria-pressed="false">Pause</button>
+            <button type="button" data-speed="1" aria-pressed="true">1×</button>
+            <button type="button" data-speed="2" aria-pressed="false">2×</button>
+            <button type="button" data-speed="4" aria-pressed="false">4×</button>
+          </div>
         </div>
-        <div class="split-main">
-          <h3>Critters <span class="tag free">Free</span></h3>
-          <div class="inventory" data-pack="critters"></div>
-          <h3>Builds <span class="tag">£1.99</span></h3>
-          <div class="inventory builds" data-pack="builds"></div>
-          <h3>Fantasy Folk <span class="tag">£3.99</span></h3>
-          <div class="inventory" data-pack="fantasy"></div>
+        <div class="wk-stage" data-mode="calm" id="stage">
+          <canvas id="meadow" data-mode="calm" aria-label="Pixel buddies on a strip of grass. Click one to make it jump, or drag to throw it."></canvas>
         </div>
+        <div class="wk-panel-foot">
+          <span class="wk-panel-speed">Mode</span>
+          <div class="wk-seg modes" role="group" aria-label="Mode" id="modes">
+            <button type="button" data-mode="calm" aria-pressed="true">Calm</button>
+            <button type="button" data-mode="party" aria-pressed="false">Party</button>
+            <button type="button" data-mode="outbreak" aria-pressed="false">Outbreak</button>
+            <button type="button" data-mode="office" aria-pressed="false">Server Room</button>
+          </div>
+          <span class="wk-caption" id="mode-caption" aria-live="polite">Buddies wander, nap and say hello when your cursor comes by.</span>
+        </div>
+      </div>
+      <p class="wk-note">A web version of the app. The real buddies live on top of everything on your screen.</p>
+    </section>
+
+    <!-- status board -->
+    <section id="status" class="wk-sec" aria-labelledby="status-h">
+      <div class="wk-head"><h2 id="status-h">What's in, what's next</h2><span class="wk-date">Updated December 2026</span><a href="#faq">Read the FAQ</a></div>
+      <div class="wk-board">
+        <div class="wk-col now"><h3>In the app now</h3><ul>
+          <li><strong>13 free Critters</strong> and the free Jolly Winter advent calendar</li>
+          <li><strong>Control Centre</strong> for spawning, plays, hats and settings</li>
+          <li><strong>Buddy Bucks</strong>, friendship levels and the Bitty Shop</li>
+          <li><strong>Paid packs</strong>: Builds, Fantasy Folk, Server Room, Outbreak</li>
+          <li><strong>Accounts</strong> that back up your unlocks and Bucks</li></ul></div>
+        <div class="wk-col soon"><h3>Coming in 1.4</h3><ul>
+          <li><strong>Skin buddies</strong>: turn a 64×64 skin file into a buddy</li>
+          <li><strong>Friend visits</strong>: swap codes and buddies drop by</li>
+          <li><strong>Reactions</strong>: dancing to music, cheering for games</li>
+          <li><strong>Streamer mode</strong> with chat commands</li>
+          <li><strong>Monthly events</strong> with limited buddies</li>
+          <li><strong>Discord perks</strong>: a members-only buddy and weekly hats</li></ul></div>
+        <div class="wk-col later"><h3>Not announced</h3><ul>
+          <li><strong>Mac or Linux</strong> versions</li>
+          <li><strong>Steam</strong> release date</li>
+          <li><strong>Phone</strong> companion app</li></ul></div>
       </div>
     </section>
 
-    <section class="layer deep-dirt" id="features">
-      <div class="wrap">
-        <h2>They live on your desktop</h2>
-        <ul class="feature-grid">
-          <li><strong>Click to say hi</strong><span>Buddies jump and pop a heart.</span></li>
-          <li><strong>Pick them up</strong><span>Drag a buddy anywhere and fling it. It'll bounce.</span></li>
-          <li><strong>Build a little camp</strong><span>Place a shrine, campfire or lantern and watch pets curl up beside it.</span></li>
-          <li><strong>Out of your way</strong><span>Clicks pass straight through to whatever's underneath.</span></li>
-          <li><strong>Always fresh</strong><span>New versions download and install on their own.</span></li>
-          <li><strong>Grow your crew</strong><span>Extra packs add wizards, knights, cottages and towers.</span></li>
-        </ul>
-      </div>
-    </section>
-
+    <!-- the secret teaser stays exactly as it was -->
     <section class="layer night-layer teaser-band" id="something">
       <div class="wrap">
         <p class="kicker">Top secret</p>
@@ -85,61 +116,97 @@
       </div>
     </section>
 
-    <section class="layer pricing-layer" id="packs">
-      <div class="wrap">
-        <div class="section-head">
-          <div>
-            <h2>Unlock more buddies</h2>
-            <p class="lede">The Critters are free forever. Extra packs add new buddies, builds and tricks, unlocked with one licence key that holds every pack you own.</p>
-          </div>
-          <a class="btn stone" href="packs.html">See all the packs</a>
-        </div>
-        <div class="pack-tiles">
-          <a class="pack-tile" href="packs.html#fantasy">
-            <span class="tile-sprites" data-tile="fantasy" aria-hidden="true"></span>
-            <strong>Fantasy Folk</strong><span>Out now, £3.99</span>
-          </a>
-          <a class="pack-tile server" href="packs.html#serverroom">
-            <span class="tile-sprites" data-tile="serverroom" aria-hidden="true"></span>
-            <strong>Server Room</strong><span>Out now, £2.99</span>
-          </a>
-          <a class="pack-tile night" href="packs.html#secret">
-            <span class="tile-sprites mystery" aria-hidden="true"><i>?</i><i>?</i><i>?</i></span>
-            <strong>Top secret</strong><span>Something's coming...</span>
-          </a>
-          <a class="pack-tile snow" href="packs.html#winter">
-            <span class="tile-sprites" data-tile="winter" aria-hidden="true"></span>
-            <strong>Jolly Winter</strong><span>A free advent calendar, 1 to 25 December</span>
-          </a>
-        </div>
+    <!-- how it works -->
+    <section class="wk-sec wk-how" aria-labelledby="how-h">
+      <div>
+        <h2 id="how-h">How it works</h2>
+        <ol class="wk-steps">
+          <li><span>1</span><div><strong>Download and run the installer.</strong> Windows may warn you because the app is new: choose More info, then Run anyway.</div></li>
+          <li><span>2</span><div><strong>Two buddies drop onto your taskbar.</strong> Click the little dog by the clock to open the Control Centre.</div></li>
+          <li><span>3</span><div><strong>Spawn more and start plays</strong> like a party, a ball game or a conga line.</div></li>
+          <li><span>4</span><div><strong>Buddies earn Bucks and friendship</strong> while they're out. Spend Bucks on hats and shop buddies.</div></li>
+          <li><span>5</span><div><strong>Add a pack key</strong> to unlock a whole pack, or sign in and it unlocks by itself.</div></li>
+        </ol>
+        <p class="wk-small"><a class="status-link" href="status.html"><span class="lamp" aria-hidden="true"></span>Check service status</a></p>
+      </div>
+      <div class="wk-botd" id="botd">
+        <span class="wk-code next">Buddy of the day</span>
+        <canvas id="botd-art" aria-hidden="true"></canvas>
+        <b id="botd-name">&nbsp;</b>
+        <span id="botd-blurb">&nbsp;</span>
+        <a href="buddybook.html">See every buddy in the Buddy Book</a>
       </div>
     </section>
 
-    <section class="layer stone-layer" id="start">
-      <div class="wrap">
-        <h2>Get started</h2>
-        <ol class="steps">
-          <li><span class="n">1</span><div><strong>Download</strong> the installer for Windows. It's free.</div></li>
-          <li><span class="n">2</span><div><strong>Find the little dog</strong> in your system tray, by the clock.</div></li>
-          <li><span class="n">3</span><div><strong>Spawn a buddy</strong> from the Spawn menu, and you're done.</div></li>
+    <!-- packs -->
+    <section id="packs" class="wk-sec" aria-labelledby="packs-h">
+      <h2 id="packs-h">Packs, one page each</h2>
+      <p class="wk-sub">Every buddy, build and play in a pack, with what they do.</p>
+      <div class="wk-packs">
+        <a class="wk-pack" href="packs.html#critters"><span class="wk-art sky"><canvas data-sprite="critters/pup" data-scale="4"></canvas></span><span><span class="wk-code free">CRT</span><b>Critters</b><span>Pups, kits, bunnies, frogs and more.</span><em>13 buddies · free</em></span></a>
+        <a class="wk-pack" href="packs.html#builds"><span class="wk-art grass"><canvas data-sprite="builds/windmill" data-scale="3"></canvas></span><span><span class="wk-code paid">BLD</span><b>Builds</b><span>A windmill, a wishing well, a fountain, a market stall and more.</span><em>10 builds · £1.99</em></span></a>
+        <a class="wk-pack" href="packs.html#fantasy"><span class="wk-art lilac"><canvas data-sprite="fantasy/wizard" data-scale="4"></canvas></span><span><span class="wk-code paid">FAN</span><b>Fantasy Folk</b><span>The Witch flies on her broom and the Wizard casts real magic.</span><em>11 adventurers, 4 homes · £3.99</em></span></a>
+        <a class="wk-pack" href="packs.html#serverroom"><span class="wk-art navy"><canvas data-sprite="serverroom/sysadmin" data-scale="4"></canvas></span><span><span class="wk-code paid">SRV</span><b>Server Room</b><span>An IT team that fixes the server when it breaks.</span><em>6 engineers, 6 bits of kit · £2.99</em></span></a>
+        <a class="wk-pack" href="packs.html#outbreak"><span class="wk-art moss"><canvas data-sprite="outbreak/shambler" data-scale="4"></canvas></span><span><span class="wk-code paid">OUT</span><b>Outbreak</b><span>Zombies, soldiers, vehicles and outpost builds.</span><em>42 items · £5.99</em></span></a>
+        <a class="wk-pack" href="packs.html#winter"><span class="wk-art snow"><canvas data-sprite="winter/snowman" data-scale="4"></canvas></span><span><span class="wk-code free">WNT</span><b>Jolly Winter</b><span>A free advent calendar: a new festive buddy every day.</span><em>25 days · free</em></span></a>
+      </div>
+      <div class="wk-tools">
+        <a href="buddybook.html"><span class="wk-code tool">Tool</span><b>Buddy Book</b><span>Every buddy, searchable</span></a>
+        <a href="members.html"><span class="wk-code tool">Tool</span><b>Members</b><span>Other players' collections and badges</span></a>
+        <a href="status.html"><span class="wk-code tool">Tool</span><b>Status</b><span>Is everything working? Check here first</span></a>
+      </div>
+    </section>
+
+    <!-- questions -->
+    <section id="faq" class="wk-sec" aria-labelledby="q-h">
+      <h2 id="q-h">The questions people ask</h2>
+      <div class="wk-qs">
+        <a class="wk-card" href="#a-warning"><span class="wk-code q">DL</span><b>Why does Windows warn me?</b><span>New apps without a paid certificate get a SmartScreen warning.</span></a>
+        <a class="wk-card" href="#a-keys"><span class="wk-code q">KEY</span><b>How do pack keys work?</b><span>Each key unlocks its pack on your PC.</span></a>
+        <a class="wk-card" href="#a-bucks"><span class="wk-code q">BUX</span><b>What are Buddy Bucks?</b><span>Coins your buddies earn while they're out.</span></a>
+        <a class="wk-card" href="#a-update"><span class="wk-code q">UPD</span><b>How do I update?</b><span>You don't need to. It updates itself.</span></a>
+        <a class="wk-card" href="#a-account"><span class="wk-code q">ACC</span><b>Do I need an account?</b><span>No. Signing in just backs things up.</span></a>
+        <a class="wk-card" href="#a-discord"><span class="wk-code q">DSC</span><b>What's on the Discord?</b><span>Help, sneak peeks, giveaways and desktops.</span></a>
+      </div>
+    </section>
+
+    <!-- updates + answers -->
+    <section class="wk-sec wk-two">
+      <div id="updates">
+        <h2>Latest updates</h2>
+        <ol class="wk-feed">
+          <li><span class="wk-when">Soon</span><div><span class="wk-tag next">Coming</span><b>Version 1.4</b><span>Skin buddies, friend visits, reactions, streamer mode, monthly events and Discord perks.</span></div></li>
+          <li><span class="wk-when">Dec 2026</span><div><span class="wk-tag">Update</span><b>Version 1.3.3</b><span>Security updates. Installs by itself.</span></div></li>
+          <li><span class="wk-when">Dec 2026</span><div><span class="wk-tag">Update</span><b>Version 1.3.1</b><span>The advent calendar pops up when a new door opens.</span></div></li>
+          <li><span class="wk-when">Dec 2026</span><div><span class="wk-tag">Update</span><b>Version 1.3.0</b><span>The new Control Centre: everything in one window.</span></div></li>
         </ol>
-        <div class="start-actions">
-          <a class="btn grass big" href="https://github.com/Bitty-Buddies/bitty-buddies/releases/latest/download/Bitty-Buddies-Installer.exe" data-download>Get Bitty Buddies</a>
-          <a class="status-link" href="status.html"><span class="lamp" aria-hidden="true"></span>Check service status</a>
-        </div>
+      </div>
+      <div>
+        <h2>Quick answers</h2>
+        <dl class="wk-answers">
+          <div id="a-warning"><dt>Why does Windows warn me?</dt><dd>Windows shows a SmartScreen warning for new apps that don't have a paid code-signing certificate yet. Choose More info, then Run anyway. The app is the same one we build and test.</dd></div>
+          <div id="a-keys"><dt>How do pack keys work?</dt><dd>Buy a pack in our shop, redeem the code from your receipt on your account page, then sign in to the app and it unlocks. You can also paste a key in Licence keys.</dd></div>
+          <div id="a-bucks"><dt>What are Buddy Bucks?</dt><dd>Coins your buddies earn while they're out: a coin every couple of minutes, a little for naps, games and battles, and a gift each day. Spend them in the Bitty Shop. They're never sold for money.</dd></div>
+          <div id="a-update"><dt>How do I update?</dt><dd>You don't need to. The app checks for new versions and installs them itself.</dd></div>
+          <div id="a-account"><dt>Do I need an account?</dt><dd>No. The free buddies work without one. Signing in backs up your packs and Bucks, so a new PC loses nothing.</dd></div>
+          <div id="a-discord"><dt>What's on the Discord?</dt><dd>Help tickets, sneak peeks, giveaways and other players' desktops. <a href="https://discord.gg/aCHyjABJG7">Join the Discord</a>.</dd></div>
+          <div><dt>Is it free?</dt><dd>Yes. The app, the Critters and the winter buddies are free. Packs are optional.</dd></div>
+          <div><dt>Will it slow my PC down?</dt><dd>No. Buddies pause when your PC is locked, and you can hide them from the tray.</dd></div>
+        </dl>
       </div>
     </section>
   </main>
 
   <footer id="site-footer" class="bedrock site-footer"></footer>
-  <script src="js/pixel.js?v=202611221420"></script>
-  <script src="js/packs/critters.js?v=202611221420"></script>
-  <script src="js/packs/fantasy.js?v=202611221420"></script>
-  <script src="js/packs/builds.js?v=202611221420"></script>
-  <script src="js/packs/serverroom.js?v=202611221420"></script>
-  <script src="js/advent.js?v=202611221420"></script>
+  <script src="js/pixel.js?v=202612190030"></script>
+  <script src="js/packs/critters.js?v=202612190030"></script>
+  <script src="js/packs/fantasy.js?v=202612190030"></script>
+  <script src="js/packs/builds.js?v=202612190030"></script>
+  <script src="js/packs/serverroom.js?v=202612190030"></script>
+  <script src="js/packs/outbreak.js?v=202612190030"></script>
+  <script src="js/packs/winter.js?v=202612190030"></script>
   <script src="js/soon/teaser.js?v=202611221420"></script>
-  <script src="site.js?v=202612122215"></script>
-  <script src="trailers.js?v=202612122215"></script>
+  <script src="site.js?v=202612190030"></script>
+  <script src="home.js?v=202612190030"></script>
 </body>
 </html>

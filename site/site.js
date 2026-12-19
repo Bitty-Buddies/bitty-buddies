@@ -344,11 +344,31 @@
        ['critters', 'pip', .54], ['fantasy', 'wizard', .7], ['fantasy', 'knight', .76], ['fantasy', 'dwarf', .82], ['fantasy', 'ranger', .88]];
   for (const [p, k, f] of cast) if (PACKS[p]) things.push(new Thing(p, k, f * (W - 100)));
 
+  // "See it live" on the home page: switch who's in the meadow, and how fast time runs (0 = paused).
+  let speed = 1;
+  const MODES = {
+    calm: [['builds', 'windmill', .04], ['critters', 'pup', .2], ['critters', 'kit', .32], ['critters', 'bun', .45], ['critters', 'frog', .6], ['critters', 'owl', .72], ['builds', 'campfire', .86]],
+    party: [['builds', 'fountain', .5], ['fantasy', 'wizard', .1], ['fantasy', 'witch', .25], ['critters', 'pup', .38], ['critters', 'fox', .62], ['fantasy', 'bard', .75], ['critters', 'duck', .88]],
+    outbreak: [['outbreak', 'watchtower', .04], ['outbreak', 'soldier', .2], ['outbreak', 'medic', .32], ['outbreak', 'shambler', .55], ['outbreak', 'officezombie', .68], ['outbreak', 'crawler', .8], ['outbreak', 'sandbags', .9]],
+    office: [['serverroom', 'rack', .06], ['serverroom', 'desk', .3], ['serverroom', 'sysadmin', .18], ['serverroom', 'helpdesk', .45], ['serverroom', 'dev', .6], ['serverroom', 'cat', .75], ['serverroom', 'ups', .9]]
+  };
+  window.BBMeadow = {
+    mode(name) {
+      const list = MODES[name];
+      if (!list) return;
+      things.length = 0; particles.length = 0;
+      for (const [p, k, f] of list) if (PACKS[p] && PACKS[p].items[k]) things.push(new Thing(p, k, f * Math.max(1, W - 100)));
+      if (name === 'party') things.forEach(t => { if (!t.build) t.set('walk', rand(3, 6)); });
+    },
+    speed(n) { speed = Math.max(0, Number(n) || 0); }
+  };
+  if (canvas.dataset.mode) window.BBMeadow.mode(canvas.dataset.mode);
+
   let last = performance.now(), visible = true;
   new IntersectionObserver(([e]) => { visible = e.isIntersecting; }).observe(canvas);
   function loop(now) {
     requestAnimationFrame(loop);
-    const dt = Math.min(.05, (now - last) / 1000); last = now;
+    const dt = Math.min(.05, (now - last) / 1000) * speed; last = now;
     if (!visible) return;
     things.forEach(t => t.update(dt));
     for (let i = particles.length - 1; i >= 0; i--) {
