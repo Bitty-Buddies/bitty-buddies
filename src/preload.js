@@ -1,6 +1,6 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
-const INCOMING = ['init', 'spawn', 'clear', 'set-scale', 'set-hidden', 'thing-action', 'play', 'set-mischief', 'set-gore', 'cursor', 'set-snow', 'set-hats', 'bucks-drop', 'bucks-gift', 'set-friends'];
+const INCOMING = ['init', 'spawn', 'clear', 'set-scale', 'set-hidden', 'thing-action', 'play', 'set-mischief', 'set-gore', 'cursor', 'set-snow', 'set-hats', 'bucks-drop', 'bucks-gift', 'set-friends', 'visit', 'react', 'add-skin', 'remove-skin', 'stream-bg'];
 
 contextBridge.exposeInMainWorld('bb', {
   setIgnore: ignore => ipcRenderer.send('set-ignore', !!ignore),

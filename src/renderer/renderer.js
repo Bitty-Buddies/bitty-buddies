@@ -5,6 +5,7 @@
 (() => {
   const PX = window.BBPixel;
   const api = window.bb;
+  const STREAM = new URLSearchParams(location.search).has('stream');   // the streamer window: a second stage for OBS
   const canvas = document.getElementById('stage');
   const ctx = canvas.getContext('2d');
 
@@ -84,7 +85,7 @@
   }
   const canCatch = d => d && d.kind !== 'build' && !d.zombie && !d.immune;
   const isBiter = t => !t.isBuild && (t.def.zombie || t.infected);
-  const NOBITE = ['held', 'ride', 'leap', 'carried', 'climb', 'cling', 'fly', 'winJump', 'tug', 'battle', 'conga', 'fall'];
+  const NOBITE = ['visit', 'held', 'ride', 'leap', 'carried', 'climb', 'cling', 'fly', 'winJump', 'tug', 'battle', 'conga', 'fall'];
   // Zombies get tangled up in barbed wire.
   function onWire(t) {
     const cx = t.x + t.wpx() / 2;
@@ -144,7 +145,7 @@
     particles.push(Object.assign({ kind, x, y, vx: 0, vy: 0, g: 0, t: 0, life: 1 }, extra));
   }
   // Buddy Bucks: tell the app something worth a few Bucks happened (it applies the limits).
-  function earn(kind) { if (api.earn && !hidden) api.earn(kind); }
+  function earn(kind) { if (api.earn && !hidden && !STREAM) api.earn(kind); }
   function coinFrom(t, n = 1) {
     if (!t) return;
     for (let i = 0; i < Math.min(5, n); i++) puff('coin', t.x + t.wpx() / 2 + rand(-6, 6), t.top() - 2, { vy: -rand(34, 48), vx: rand(-14, 14), life: 1.5 + i * 0.15 });
@@ -155,7 +156,7 @@
   }
 
   // States where a pet is doing its own thing and shouldn't be pulled into games.
-  const LOCKED = ['held', 'ride', 'leap', 'climb', 'cling', 'battle', 'fall', 'dizzy', 'cheer', 'eat', 'love', 'carried', 'goGrab', 'haul', 'goWin', 'winJump', 'tug', 'goFix', 'fix', 'fly', 'cast', 'hunt', 'bite', 'goCure', 'cure'];
+  const LOCKED = ['visit', 'held', 'ride', 'leap', 'climb', 'cling', 'battle', 'fall', 'dizzy', 'cheer', 'eat', 'love', 'carried', 'goGrab', 'haul', 'goWin', 'winJump', 'tug', 'goFix', 'fix', 'fly', 'cast', 'hunt', 'bite', 'goCure', 'cure'];
   const MOVERS = ['walk', 'chase', 'fetch', 'snack', 'conga', 'toWall', 'goGrab', 'haul', 'goWin', 'goFix', 'fly', 'hunt', 'goCure'];
 
   // ---------- things (pets + builds) ----------
@@ -180,7 +181,14 @@
       this.lunge = 0; this.knockT = 0; this.offX = 0;
       this.carry = null; this.goal = 0; this.carrier = null; this.win = null;
       this.job = null;                          // engineers: the kit they're off to fix
-      this.infected = !!opts.zombie && canCatch(this.def);   // bitten by a zombie (stays that way until the medic cures it)
+      this.infected = !!opts.zombie && canCatch(this.def);
+      if (opts.visitor) {                       // a friend's buddy, here for a visit (never saved, never reported)
+        this.visitor = opts.visitor;
+        this.visit = { phase: 'in', t: 0, to: rand(0.2, 0.8) * Math.max(1, W() - this.wpx()), walk: 0, next: 0, gift: false };
+        this.dir = Math.random() < 0.5 ? 1 : -1;
+        this.x = this.dir > 0 ? -this.wpx() : W();
+        this.y = H(); this.state = 'visit';
+      }   // bitten by a zombie (stays that way until the medic cures it)
       this.prey = null; this.patient = null; this.dripT = rand(0.5, 2);
       if (this.def.power === 'device') {        // Server Room kit starts unplugged
         this.power = 'off'; this.bootT = 0; this.faultT = rand(60, 150); this.pwr = null; this.lan = null; this.fixer = null;
@@ -191,16 +199,19 @@
     walkSpeed() { return this.def.speed * (scale / 4) * (this.infected ? 0.6 : 1) * (isBiter(this) && onWire(this) ? 0.3 : 1); }
     runSpeed() { return Math.max(70, this.def.speed * 2.4) * (scale / 4); }
     clamp() {
-      if (['climb', 'cling', 'ride'].includes(this.state)) return;
+      if (['climb', 'cling', 'ride', 'visit'].includes(this.state)) return;
       this.x = clamp(this.x, 0, Math.max(0, W() - this.wpx()));
       if (this.state !== 'held' && this.y > H()) this.y = H();
     }
-    moving() { return MOVERS.includes(this.state); }
+    moving() {
+      if (this.visitor) return this.visit.phase === 'in' || this.visit.phase === 'out' || this.visit.walk > 0;
+      return MOVERS.includes(this.state);
+    }
     bounce() {
       let b = 0;
       if (this.def.move === 'hop' && this.moving()) b = -Math.abs(Math.sin(this.hop * Math.PI)) * 5 * scale;
       if (this.state === 'dance') b = -Math.abs(Math.sin((clock + this.uid * 0.13) * Math.PI * 2)) * 3 * scale;
-      if (this.state === 'cheer') b = -Math.abs(Math.sin(clock * Math.PI * 3)) * 5 * scale;
+      if (this.state === 'cheer' || (this.visitor && this.visit.phase === 'hello')) b = -Math.abs(Math.sin(clock * Math.PI * 3)) * 5 * scale;
       if (this.knockT > 0) b -= Math.sin((this.knockT / 0.25) * Math.PI) * 3 * scale;
       return b;
     }
@@ -212,6 +223,7 @@
         if (this.def.glow && things.some(k => k.power === 'fault')) st.alert = true;
         return st;
       }
+      if (this.visitor) return { pose: this.moving() ? 'walk' : 'idle', frame: this.def.move === 'hop' && this.moving() ? (Math.abs(Math.sin(this.hop * Math.PI)) < 0.25 ? 1 : 0) : this.frame, blink: this.blink };
       let pose = 'idle', frame = this.frame, blink = this.blink;
       if (this.moving() || this.state === 'climb' || this.state === 'dance' || this.lunge > 0) pose = 'walk';
       if (['sit', 'eat', 'dizzy'].includes(this.state)) pose = 'sit';
@@ -312,6 +324,7 @@
       if (this.lunge > 0) this.lunge = Math.max(0, this.lunge - dt);
       if (this.knockT > 0) this.knockT = Math.max(0, this.knockT - dt);
       this.offX = this.lunge > 0 ? this.dir * Math.sin((1 - this.lunge / 0.3) * Math.PI) * 3 * scale : 0;
+      if (this.visitor) return visitStep(this, dt);
 
       const ground = H(), maxX = Math.max(0, W() - this.wpx());
       const S = this.state;
@@ -720,7 +733,7 @@
   const shuffle = arr => arr.map(v => [Math.random(), v]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
 
   function pets(filterFree = true) {
-    return things.filter(t => !t.isBuild && (!filterFree || !LOCKED.includes(t.state)));
+    return things.filter(t => !t.isBuild && !t.visitor && (!filterFree || !LOCKED.includes(t.state)));
   }
 
   function startBattle(a, b) {
@@ -1033,7 +1046,8 @@
   }
 
   function report() {
-    api.thingsChanged(things.map(t => t.isBuild
+    if (STREAM) return;                         // the stream window copies the desktop; it never saves
+    api.thingsChanged(things.filter(t => !t.visitor).map(t => t.isBuild
       ? { id: t.id, uid: t.uid, x: t.x / Math.max(1, W() - t.wpx()) }
       : Object.assign({ id: t.id, uid: t.uid }, t.hat ? { hat: t.hat } : {}, t.infected ? { zombie: true } : {})));
   }
@@ -1056,7 +1070,9 @@
     '🍬': { rows: ['X...X', 'XXXXX', '.XXX.', 'XXXXX', 'X...X'], col: '#F05A9A' },
     '😋': { rows: ['X...X', '.....', 'X...X', '.XXX.', '..XX.'], col: '#E8394A' },
     'prr': { rows: ['XX.X.', 'X.XX.', 'XX.X.', 'X..X.', 'X..X.'], col: '#8B5CF6' },
-    '🎁': { rows: ['X.X.X', '.XXX.', 'XXXXX', 'XXXXX', 'XXXXX'], col: '#E0483A' }
+    '🎁': { rows: ['X.X.X', '.XXX.', 'XXXXX', 'XXXXX', 'XXXXX'], col: '#E0483A' },
+    '👋': { rows: ['X.X.X', 'X.X.X', 'XXXXX', 'XXXX.', '.XXX.'], col: '#E0A05A' },
+    'z': { rows: ['XXXX', '..X.', '.X..', 'XXXX'], col: '#5C6FD6' }
   };
   const COIN = { rows: ['.GGG.', 'GYYYG', 'GYGYG', 'GYYYG', '.GGG.'], cols: { G: '#D99A1E', Y: '#FFD84A' } };
   const BALL = { rows: ['.RRRR.', 'RWRRRR', 'RRRRRR', 'RRYYRR', 'RRRRRD', '.RDDD.'], cols: { R: '#E0483A', W: '#FFFFFF', Y: '#FFD84A', D: '#A82E24' } };
@@ -1073,6 +1089,42 @@
       const c = art.cols[ch];
       if (c) { ctx.fillStyle = c; ctx.fillRect(Math.round(x + i * px), Math.round(y + j * px), px, px); }
     }));
+  }
+
+  // A visiting buddy wears a little tag: whose buddy it is.
+  function drawNameTag(t) {
+    const text = `${t.visitor.name} · ${t.visitor.by}`;
+    const size = Math.max(11, Math.round(scale * 2.6));
+    ctx.font = `700 ${size}px "Segoe UI", system-ui, sans-serif`;
+    const w = ctx.measureText(text).width + size, h = size + 8;
+    const cx = t.x + t.wpx() / 2, y = t.top() - h - (t.bubble ? 12 * Math.max(2, Math.round(scale / 2)) : 6);
+    ctx.fillStyle = 'rgba(46,52,92,.92)';
+    ctx.fillRect(Math.round(cx - w / 2), Math.round(y), Math.round(w), h);
+    ctx.fillStyle = '#FFFFFF'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(text, cx, y + h / 2 + 1);
+    ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic';
+  }
+
+  // A visit: walk in from the side, wave, leave a gift, hang about for a bit, wave goodbye and walk off.
+  function visitStep(t, dt) {
+    const v = t.visit;
+    v.t += dt; t.y = H(); t.vy = 0;
+    if (t.def.move === 'hop' && t.moving()) t.hop += dt * 2.2;
+    const walk = k => { t.x += t.dir * t.walkSpeed() * k * dt; };
+    if (v.phase === 'in') {
+      t.dir = t.x < v.to ? 1 : -1; walk(1.4);
+      if (Math.abs(t.x - v.to) < 3 * scale || v.t > 25) { v.phase = 'hello'; v.t = 0; t.say('👋', 2.4); heart(t); }
+    } else if (v.phase === 'hello') {
+      if (!v.gift && v.t > 1.2) { v.gift = true; coinFrom(t, 5); earn('visit'); }
+      if (v.t > 3) { v.phase = 'stay'; v.t = 0; v.next = rand(1.5, 3); }
+    } else if (v.phase === 'stay') {
+      if (v.walk > 0) { v.walk -= dt; walk(1); t.x = clamp(t.x, 0, Math.max(0, W() - t.wpx())); }
+      else if ((v.next -= dt) <= 0) { v.walk = rand(1, 2.5); t.dir = Math.random() < 0.5 ? 1 : -1; v.next = rand(2, 5); if (Math.random() < 0.3) t.say('❤', 1.4); }
+      if (v.t > 28) { v.phase = 'out'; v.t = 0; t.say('👋', 2); t.dir = t.x < W() / 2 ? -1 : 1; }
+    } else {
+      walk(1.4);
+      if (t.x < -t.wpx() - 10 || t.x > W() + 10 || v.t > 30) things = things.filter(x => x !== t);
+    }
   }
 
   function drawBubble(t) {
@@ -1210,6 +1262,7 @@
     ctx.globalAlpha = 1;
 
     for (const t of list) if (t.bubble && !['climb', 'cling'].includes(t.state)) drawBubble(t);
+    for (const t of list) if (t.visitor) drawNameTag(t);
   }
 
   // ---------- mouse ----------
@@ -1217,7 +1270,7 @@
     const list = sorted();
     for (let i = list.length - 1; i >= 0; i--) {
       const t = list[i];
-      if (['ride', 'climb', 'cling'].includes(t.state)) continue; // never block clicks under the pointer
+      if (['ride', 'climb', 'cling'].includes(t.state) || t.visitor) continue; // never block clicks under the pointer
       const gx = Math.floor((mx - t.x - t.offX) / scale), gy = Math.floor((my - t.top()) / scale);
       if (gx < -1 || gy < -1 || gx > t.def.w || gy > t.def.h) continue;
       const g = frameFor(t, t.spriteState()).grid;
@@ -1338,8 +1391,11 @@
     if (hidden) setInteractive(false);
   }
 
+  const skinDef = sk => PX.withDefaults(BBSkin.makeItem(sk.name, sk.parts));
   api.on('init', async d => {
     scale = d.scale || 4;
+    for (const sk of d.skins || []) if (BBSkin.valid(sk.parts)) REG[`skins/${sk.id}`] = skinDef(sk);
+    if (d.stream) { document.documentElement.style.background = document.body.style.background = d.streamBg || '#00FF00'; document.title = 'Bitty Buddies stream window'; }
     mischief = d.mischief !== false;
     gore = !!d.gore;
     windowGrab = !!d.windowGrab;
@@ -1357,6 +1413,51 @@
     if (hidden) setHidden(false);
     report();
   });
+  api.on('add-skin', sk => { if (sk && BBSkin.valid(sk.parts)) { REG[`skins/${sk.id}`] = skinDef(sk); frames.clear(); } });
+  api.on('remove-skin', id => { things = things.filter(t => t.id !== id); delete REG[id]; report(); });
+  api.on('stream-bg', c => { if (STREAM && /^#[0-9A-Fa-f]{6}$/.test(c)) document.documentElement.style.background = document.body.style.background = c; });
+  // A friend's buddy comes to visit. Its pack may not be unlocked here, so load its pictures if needed.
+  api.on('visit', async ({ card, file } = {}) => {
+    if (!ready || !card || hidden) return;
+    let id = card.id;
+    if (card.skin) { if (!BBSkin.valid(card.skin)) return; id = `visit/${card.id}`; REG[id] = PX.withDefaults(BBSkin.makeItem(card.name, card.skin)); }
+    else if (!REG[id] && file) await loadPacks([file]);
+    if (!REG[id] || REG[id].kind === 'build') return;
+    const t = new Thing(id, { hat: card.hat, visitor: { name: String(card.name || 'A buddy').slice(0, 24), by: String(card.by || 'A friend').slice(0, 24) } });
+    things.push(t);
+  });
+  // Reacting to what you're doing (from the app) and to the battery (checked here).
+  function react(kind) {
+    if (!ready || hidden) return;
+    const free = pets();
+    if (kind === 'music') {
+      for (const p of free) if (p.state !== 'dance' && Math.random() < 0.35) { p.set('dance', rand(5, 9)); p.say('♪', 2); }
+    } else if (kind === 'game' || kind === 'charging') {
+      for (const p of free) {
+        p.set('cheer', 1.8); p.say(kind === 'game' ? '!' : '❤', 1.6);
+        for (let k = 0; k < 4; k++) puff('star', p.x + p.wpx() / 2, p.top(), { vx: Math.cos(k * 1.7) * 70, vy: -rand(60, 110), g: 120, life: 1 });
+      }
+    } else if (kind === 'sleepy') {
+      const p = pick(free); if (p) { p.say('z', 2); p.set('sleep', rand(15, 30)); }
+    } else if (kind === 'wave') {
+      for (const p of free) { p.set('cheer', 1.2); p.say('👋', 2); }
+    } else if (kind === 'lowbattery') {
+      for (const p of free) { p.say('!', 2.5); p.dir = Math.random() < 0.5 ? 1 : -1; p.set('walk', rand(3, 5)); }
+    }
+  }
+  api.on('react', react);
+  // Low battery: everyone panics once when it drops to 15% (not charging), and cheers when you plug in.
+  if (navigator.getBattery && !STREAM) navigator.getBattery().then(b => {
+    let low = false;
+    const check = () => {
+      const now = !b.charging && b.level <= 0.15;
+      if (now && !low) react('lowbattery');
+      else if (low && b.charging) react('charging');
+      low = now;
+    };
+    b.addEventListener('levelchange', check); b.addEventListener('chargingchange', check);
+    setTimeout(check, 8000);
+  }).catch(() => {});
   api.on('clear', kind => {
     things = things.filter(t => kind === 'all' ? false : kind === 'build' ? !t.isBuild : t.isBuild);
     setInteractive(false);

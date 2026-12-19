@@ -12,6 +12,9 @@ contextBridge.exposeInMainWorld('shop', {
   thing: (uid, action) => ipcRenderer.invoke('centre:thing', { uid: Number(uid), action: String(action) }),
   clear: kind => ipcRenderer.invoke('centre:clear', String(kind)),
   act: what => ipcRenderer.invoke('centre:do', String(what)),
+  friends: (what, value) => ipcRenderer.invoke('friends:do', { what: String(what), value: value == null ? '' : String(value) }),
+  skins: (what, value) => ipcRenderer.invoke('skins:do', { what: String(what), value: value == null ? '' : String(value) }),
+  stream: (what, value) => ipcRenderer.invoke('stream:do', { what: String(what), value: value == null ? '' : String(value) }),
   onUpdate: fn => ipcRenderer.on('shop:update', (_e, s) => fn(s)),
   onTab: fn => ipcRenderer.on('shop:tab', (_e, t) => fn(t))
 });

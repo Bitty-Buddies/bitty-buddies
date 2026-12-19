@@ -13,6 +13,8 @@
     for (const f of files) await loadScript('../packs/' + f);
     for (const pack of window.BBPacks || []) for (const [key, item] of Object.entries(pack.items)) REG[`${pack.id}/${key}`] = PX.withDefaults(item);
   }
+  // Skin buddies are drawn from their saved parts, not a pack file.
+  function loadSkins(list) { for (const sk of list || []) if (window.BBSkin && BBSkin.valid(sk.parts)) REG[`skins/${sk.id}`] = PX.withDefaults(BBSkin.makeItem(sk.name, sk.parts)); }
 
   // Draw a sprite (and optionally a hat) into a canvas, a pixel per cell; CSS scales it up crisply.
   function drawSprite(cv, id, { hat = null, ghost = false } = {}) {
@@ -150,17 +152,14 @@
   function renderPacks() {
     const box = $('paid');
     box.textContent = '';
-    const steamStore = state.store === 'steam';   // the Steam version sells packs as DLC
-    $('already').hidden = steamStore;
-    if (steamStore) $('packs-intro').textContent = 'Extra packs are DLC on Steam: a one-off payment, no subscription. Buy one and it unlocks here straight away.';
     const pick = (pack, n) => state.book.filter(b => b.pack === pack && b.kind === 'pet').slice(0, n).map(b => b.id);
     const art = { builds: state.book.filter(b => b.pack === 'builds').slice(3, 6).map(b => b.id), fantasy: pick('fantasy', 4), serverroom: pick('serverroom', 4), outbreak: pick('outbreak', 4), supporter: pick('critters', 3), bundle: [...pick('fantasy', 1), ...pick('serverroom', 2), ...state.book.filter(b => b.pack === 'builds').slice(4, 5).map(b => b.id)] };
     for (const p of state.paid) {
       const card = el('div', 'item' + (p.owned ? ' owned' : '') + (p.id === 'bundle' ? ' best' : ''));
       card.append(packArt(art[p.id] || []), el('b', null, p.name), el('div', 'blurb', p.blurb), el('div', 'money', p.price));
-      const btn = el('button', 'act', p.owned ? 'Owned ✓' : steamStore ? 'Get it on Steam' : `Buy for ${p.price}`);
+      const btn = el('button', 'act', p.owned ? 'Owned ✓' : `Buy for ${p.price}`);
       btn.disabled = p.owned;
-      btn.onclick = () => { window.shop.open(p.id); toast(steamStore ? 'Opening the Steam store…' : 'Opening the shop in your browser…'); };
+      btn.onclick = () => { window.shop.open(p.id); toast('Opening the shop in your browser…'); };
       card.append(btn);
       box.append(card);
     }
@@ -333,6 +332,85 @@
       el.append(go); box.append(el);
     }
   }
+  // ---------- 1.4: monthly events ----------
+  function renderEvents() {
+    const list = C().events || [];
+    $('events-count').textContent = list.some(e => e.status === 'now') ? 'New' : '';
+    const box = $('events'); box.textContent = '';
+    for (const e of list) {
+      const d = el('div', 'door' + (e.status === 'claimed' ? '' : ' ' + e.status));
+      d.append(el('div', 'num', e.when));
+      if (e.status === 'claimed') {
+        d.append(sprite(e.id, null, true), el('b', null, e.name), el('span', null, e.blurb));
+        const go = el('button', 'btn go', 'Spawn'); go.type = 'button';
+        go.onclick = () => { window.shop.spawn(e.id); toast(`${e.name} is on your desktop.`); };
+        d.append(go);
+      } else {
+        const cv = el('canvas'); cv.setAttribute('aria-hidden', 'true'); drawSprite(cv, e.id, { ghost: true }); d.append(cv);
+        d.append(el('b', null, `${e.event} buddy`), el('span', null, e.status === 'soon' ? `Comes out in ${e.when}` : e.status === 'missed' ? 'Missed this one' : 'Open Bitty Buddies this month to claim it'));
+      }
+      box.append(d);
+    }
+  }
+
+  // ---------- 1.4: skin buddies ----------
+  function renderSkins() {
+    const c = C(), box = $('skin-list'); box.textContent = '';
+    for (const sk of c.skins || []) {
+      const row = el('div', 'spawn');
+      const info = el('div'); info.append(el('b', null, state.wallet.names[sk.item] || sk.name), el('span', null, 'Skin buddy'));
+      const go = el('button', 'btn go', 'Spawn'); go.type = 'button';
+      go.onclick = () => { window.shop.spawn(sk.item); toast(`${sk.name} is on your desktop.`); };
+      const rm = el('button', 'btn bad', 'Remove'); rm.type = 'button';
+      rm.onclick = async () => { render((await window.shop.skins('remove', sk.id)).state); toast(`${sk.name} is gone.`); };
+      const btns = el('div', 'row'); btns.style.margin = '0'; btns.append(go, rm);
+      row.append(sprite(sk.item, null, true), info, btns);
+      box.append(row);
+    }
+    $('skin-empty').hidden = (c.skins || []).length > 0;
+    $('skin-add').disabled = (c.skins || []).length >= c.maxSkins;
+  }
+  $('skin-add').onclick = async () => {
+    const r = await window.shop.skins('add');
+    if (r.state) render(r.state);
+    if (r.error) toast(r.error, true); else if (r.message) toast(r.message);
+  };
+
+  // ---------- 1.4: friends ----------
+  function renderFriends() {
+    const f = C().friends;
+    if (!f) return;
+    $('fr-code').textContent = f.code || (f.online ? 'Getting your code…' : 'Not available');
+    if (document.activeElement !== $('fr-name')) $('fr-name').value = f.name;
+    const sel = $('fr-visitor'); sel.textContent = '';
+    for (const b of state.book.filter(x => x.have && x.kind === 'pet')) sel.append(new Option(state.wallet.names[b.id] || b.name, b.id));
+    sel.value = f.visitor;
+    const box = $('fr-list'); box.textContent = '';
+    for (const fr of f.list) {
+      const row = el('div', 'friend');
+      const info = el('div');
+      info.append(el('b', null, fr.card ? `${fr.card.name}, ${fr.card.by}'s buddy` : fr.code), el('span', null, fr.card ? `Code ${fr.code}` : `Code ${fr.code} · waiting for them to open 1.4`));
+      if (fr.card) row.append(sprite(fr.card.id, null, true));
+      row.append(info);
+      if (fr.card) { const v = el('button', 'btn', 'Invite over'); v.type = 'button'; v.onclick = async () => { const r = await window.shop.friends('visit', fr.code); render(r.state); toast(r.error || r.message, !!r.error); }; row.append(v); }
+      const rm = el('button', 'btn bad', 'Remove'); rm.type = 'button';
+      rm.onclick = async () => render((await window.shop.friends('remove', fr.code)).state);
+      row.append(rm); box.append(row);
+    }
+    if (!f.list.length) box.append(el('p', 'empty', 'No friends added yet. Ask a friend for their code.'));
+    $('fr-last').textContent = f.last ? `Last visit: ${f.last.name}, ${f.last.by}'s buddy, ${new Date(f.last.at).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}.` : 'Friends\' buddies drop by every so often while you\'re at your PC.';
+    $('friends-count').textContent = f.list.length ? String(f.list.length) : '';
+  }
+  $('fr-copy').onclick = async () => { const r = await window.shop.friends('copy'); render(r.state); toast(r.error || r.message, !!r.error); };
+  $('fr-add').onclick = async () => {
+    const r = await window.shop.friends('add', $('fr-add-code').value);
+    render(r.state); toast(r.error || r.message, !!r.error);
+    if (!r.error) $('fr-add-code').value = '';
+  };
+  $('fr-add-code').onkeydown = e => { if (e.key === 'Enter') $('fr-add').click(); };
+  $('fr-name').onchange = async () => render((await window.shop.friends('name', $('fr-name').value)).state);
+  $('fr-visitor').onchange = async () => { render((await window.shop.friends('visitor', $('fr-visitor').value)).state); toast('Got it. That buddy goes visiting now.'); };
+
   function renderHats() {
     const box = $('hat-all'); box.textContent = '';
     for (const h of C().hatList) { const b = el('button', 'btn', h.label); b.type = 'button'; b.onclick = () => { window.shop.hats(h.id); toast('Hats on!'); }; box.append(b); }
@@ -354,12 +432,36 @@
     row.append(t, s); return row;
   }
   function group(title, rows) { const c = el('div', 'card'); c.append(el('h2', null, title)); for (const r of rows) if (r) c.append(r); return c; }
+  function streamGroup() {
+    const st = C().stream;
+    if (!st) return null;
+    const c = el('div', 'card'); c.append(el('h2', null, 'Streaming'));
+    c.append(el('p', 'cap', 'Open the stream window and add it to OBS as a Window Capture, then key out the background colour. Your buddies copy across, and Twitch chat can join in.'));
+    const row = el('div', 'row');
+    const b = el('button', 'btn go', st.open ? 'Close stream window' : 'Open stream window'); b.type = 'button';
+    b.onclick = async () => render(await window.shop.stream(st.open ? 'close' : 'open'));
+    row.append(b); c.append(row);
+    const bg = el('div', 'set'); const t1 = el('div'); t1.append(el('b', null, 'Background'), el('span', null, 'The colour OBS keys out'));
+    const sel = el('select'); sel.setAttribute('aria-label', 'Stream background');
+    const names = { '#00FF00': 'Green', '#FF00FF': 'Pink', '#0000FF': 'Blue', '#000000': 'Black', '#FFFFFF': 'White' };
+    for (const v of st.bgs) sel.append(new Option(names[v] || v, v));
+    sel.value = st.bg; sel.onchange = async () => render(await window.shop.stream('bg', sel.value));
+    bg.append(t1, sel); c.append(bg);
+    const live = { connected: 'Reading chat.', connecting: 'Connecting…', off: '', unsupported: 'Not available.' }[st.chat] || '';
+    const tw = el('label', 'field'); tw.append(document.createTextNode('Twitch channel'));
+    const inp = el('input'); inp.id = 'tw-channel'; inp.placeholder = 'yourchannel'; inp.value = st.twitch; inp.maxLength = 40;
+    inp.onchange = async () => render(await window.shop.stream('twitch', inp.value));
+    tw.append(inp); c.append(tw);
+    c.append(el('p', 'cap', `Chat commands: ${st.commands.join(' ')}. One every 10 seconds. ${st.twitch && st.open ? live : 'Chat is read while the stream window is open.'}`));
+    return c;
+  }
   function renderSettings() {
     const s = C().settings, box = $('settings'); box.textContent = '';
     box.append(
       group('How buddies behave', [
         sw('mischief', s.mischief, 'Mischief', 'Chasing the mouse, climbing and tugging windows'),
         s.goreShown ? sw('gore', s.gore, 'Gore', 'Blood splats and trails in Outbreak') : null,
+        s.reactShown ? sw('reactions', s.reactions, 'React to what I\'m doing', 'Dance to music, cheer when a game starts, get sleepy late at night. Worked out on this PC only') : null,
         pickRow('snow', 'Snow', 'Snow falls and settles on your windows. Auto snows from 1 December to 6 January', [['Auto (in winter)', 'auto'], ['Always', 'on'], ['Off', 'off']], s.snow)
       ]),
       group('Your screen', [
@@ -368,8 +470,9 @@
         sw('buddyNews', s.buddyNews, 'Buddy news', 'A note when a buddy becomes a better friend'),
         C().advent ? sw('adventPopup', s.adventPopup, 'Advent calendar pop-up', 'Open the calendar and send out the new buddy when a door opens') : null
       ]),
+      streamGroup(),
       group('This computer', [
-        s.login === null ? null : sw('login', s.login, 'Start with computer', 'Your buddies are there when you sign in'),
+        sw('login', s.login, 'Start with computer', 'Your buddies are there when you sign in'),
         sw('shareStats', s.shareStats, 'Count me in the user stats', 'One anonymous count a day. No names, nothing else')
       ])
     );
@@ -382,6 +485,14 @@
     const btn = (label, act, cls) => { const b = el('button', 'btn' + (cls ? ' ' + cls : ''), label); b.type = 'button'; b.dataset.act = act; return b; };
     if (a && a.username) ab.append(btn('Check for new packs', 'sync'), btn('Sign out', 'signout'));
     else if (a) ab.append(btn('Sign in…', 'signin', 'go'));
+    const dz = $('discord-text');
+    if (dz && c.discord) {
+      const d = c.discord;
+      dz.textContent = d.perk
+        ? `You've got Bitty Bot${d.hats ? ` and ${d.hats} Discord hat${d.hats === 1 ? '' : 's'}` : ''}. ${d.member ? `This week's hat: ${d.weekHat}.` : 'Rejoin the Discord to keep getting the weekly hats.'}`
+        : 'Join our Discord and link Discord to your account (on your account page) to get Bitty Bot and a new hat every week.';
+      $('discord-btns').hidden = false;
+    }
     $('keys-text').textContent = c.keys ? `${c.keys} licence key${c.keys === 1 ? '' : 's'} on this computer.` : 'No licence keys on this computer.';
     $('upd-text').textContent = c.ready ? `Version ${c.ready} is ready to install. You're on ${c.version}.` : `You're on version ${c.version}${c.testing ? ' (test versions on)' : ''}. Updates download by themselves.`;
     const ub = $('upd-btns'); ub.textContent = '';
@@ -394,13 +505,14 @@
   function renderCentre() {
     renderPlay();
     if (!editing) renderOnScreen(); else $('live-count').textContent = C().live.length ? String(C().live.length) : '';
-    renderSpawn(); renderAdvent(); renderHats(); renderSettings(); renderAccount();
+    renderSpawn(); renderAdvent(); renderEvents(); renderSkins(); renderFriends(); renderHats(); renderSettings(); renderAccount();
   }
   $('play-hide').onclick = async () => render(await window.shop.set('hidden', !C().settings.hidden));
   $('play-size').onchange = async () => render(await window.shop.set('scale', Number($('play-size').value)));
 
   function render(s) {
     if (s) state = s;
+    if (s && s.skins) loadSkins(s.skins);
     if (!state) return;
     $('balance').textContent = String(state.wallet.balance);
     renderShop();
@@ -408,8 +520,8 @@
     if (!editing) renderBook();
     if (state.centre) renderCentre();
   }
-  const TABS = ['play', 'spawn', 'advent', 'onscreen', 'hats', 'book', 'packs', 'shop', 'settings', 'account'];
-  const TITLES = { advent: 'Advent calendar', play: 'Playground', spawn: 'Spawn and build', onscreen: 'On screen now', hats: 'Hats and outfits', book: 'Buddy Book', packs: 'Packs', shop: 'Bitty Shop', settings: 'Settings', account: 'Account and updates' };
+  const TABS = ['play', 'spawn', 'advent', 'events', 'onscreen', 'hats', 'book', 'skins', 'friends', 'packs', 'shop', 'settings', 'account'];
+  const TITLES = { events: 'Monthly events', skins: 'Skin buddies', friends: 'Friends', advent: 'Advent calendar', play: 'Playground', spawn: 'Spawn and build', onscreen: 'On screen now', hats: 'Hats and outfits', book: 'Buddy Book', packs: 'Packs', shop: 'Bitty Shop', settings: 'Settings', account: 'Account and updates' };
   function showTab(tab) {
     if (!TABS.includes(tab)) tab = 'play';
     for (const b of document.querySelectorAll('[data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === tab));
@@ -430,8 +542,9 @@
   const firstTab = new URLSearchParams(location.search).get('tab');
   showTab(firstTab || 'play');
   window.shop.state().then(async s => {
-    const files = [...new Set(['critters.js', ...s.book.map(b => b.file)])];
+    const files = [...new Set(['critters.js', 'events.js', ...s.book.map(b => b.file)])].filter(Boolean);
     await loadPacks(files);
+    loadSkins(s.skins);
     render(s);
   });
 })();

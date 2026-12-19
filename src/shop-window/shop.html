@@ -120,6 +120,13 @@
     .btn:disabled { opacity: .6; cursor: default; }
     .foot-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; padding-top: 12px; border-top: 2px solid #EEF2F6; }
     .empty { color: var(--muted); padding: 8px 0; }
+    .bigcode { font: 700 34px/1.2 ui-monospace, Consolas, monospace; letter-spacing: .12em; margin: 4px 0 10px; }
+    .field { display: grid; gap: 4px; margin-top: 12px; font-weight: 700; }
+    .field input, .field select, #fr-add-code, #tw-channel { font: inherit; padding: 8px 10px; border: 2px solid var(--ink); background: #fff; }
+    .friend { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid rgba(0,0,0,.08); }
+    .friend canvas { width: 40px; height: 40px; image-rendering: pixelated; object-fit: contain; flex: none; }
+    .friend > div { flex: 1; min-width: 0; } .friend b { display: block; } .friend span { color: var(--muted); font-size: 13px; }
+    .door.soon, .door.missed { opacity: .7; }
     .doors { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
     .door { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 150px; padding: 8px 6px; text-align: center; background: #fff; border: 3px solid var(--ink); box-shadow: 3px 3px 0 var(--ink); }
     .door .num { position: absolute; top: 4px; left: 8px; font: bold 13px ui-monospace, Consolas, monospace; color: var(--muted); }
@@ -153,12 +160,15 @@
       <button role="tab" data-tab="play">Playground</button>
       <button role="tab" data-tab="spawn">Spawn and build</button>
       <button role="tab" data-tab="advent" id="tab-advent" hidden>Advent calendar <span class="count" id="advent-count"></span></button>
+      <button role="tab" data-tab="events">Monthly events <span class="count" id="events-count"></span></button>
     </nav>
     <h3>My buddies</h3>
     <nav role="tablist" aria-label="My buddies">
       <button role="tab" data-tab="onscreen">On screen now <span class="count" id="live-count"></span></button>
       <button role="tab" data-tab="hats">Hats and outfits</button>
       <button role="tab" id="tab-book" data-tab="book">Buddy Book</button>
+      <button role="tab" data-tab="skins">Skin buddies</button>
+      <button role="tab" data-tab="friends">Friends <span class="count" id="friends-count"></span></button>
     </nav>
     <h3>Shop</h3>
     <nav role="tablist" aria-label="Shop">
@@ -173,7 +183,6 @@
     <h3>Help</h3>
     <nav aria-label="Help">
       <button type="button" data-act="report">Report a problem</button>
-      <button type="button" data-act="status">Service status</button>
     </nav>
     <div class="side-foot"><b id="foot-who">Not signed in</b><span id="foot-ver"></span></div>
   </aside>
@@ -208,6 +217,33 @@
       <div class="doors" id="doors"></div>
       <div class="foot-row" style="margin-top:16px"><span class="cap" style="margin:0">This page pops up by itself when a new door opens.</span><button class="linkbtn" type="button" data-go="settings">Turn that off in Settings</button></div>
     </section>
+    <section id="panel-events" hidden>
+      <div class="head"><div><h1>Monthly events</h1><p>A limited buddy every month. Open Bitty Buddies at any time that month and it's yours for good.</p></div></div>
+      <div class="doors events" id="events"></div>
+    </section>
+    <section id="panel-skins" hidden>
+      <div class="head"><div><h1>Skin buddies</h1><p>Turn a character skin file (a 64 by 64 PNG) into your own little buddy.</p></div>
+        <button class="btn go" type="button" id="skin-add">Make a buddy from a skin…</button></div>
+      <div class="spawns" id="skin-list"></div>
+      <p class="empty" id="skin-empty">No skin buddies yet. Pick a skin file to make your first one.</p>
+      <p class="cap">Only use skins you made or have permission to use. Skin buddies stay on this PC.</p>
+    </section>
+    <section id="panel-friends" hidden>
+      <div class="head"><div><h1>Friends</h1><p>Swap friend codes, and your buddies drop by each other's desktops now and then with a gift.</p></div></div>
+      <div class="set-grid">
+        <div class="card"><h2>Your friend code</h2>
+          <p class="bigcode" id="fr-code">…</p>
+          <div class="row"><button class="btn go" type="button" id="fr-copy">Copy my code</button></div>
+          <label class="field">Your name on visits<input id="fr-name" maxlength="24" placeholder="e.g. Wiggly"></label>
+          <label class="field">Who goes visiting<select id="fr-visitor"></select></label>
+        </div>
+        <div class="card"><h2>Add a friend</h2>
+          <div class="row"><input id="fr-add-code" maxlength="8" placeholder="Their code, e.g. K7Q2MX" aria-label="Friend code"><button class="btn go" type="button" id="fr-add">Add</button></div>
+          <div id="fr-list"></div>
+          <p class="cap" id="fr-last"></p>
+        </div>
+      </div>
+    </section>
     <section id="panel-onscreen" hidden>
       <div class="head"><div><h1>On screen now</h1><p id="live-intro"></p></div></div>
       <div class="split">
@@ -229,6 +265,7 @@
       <div class="head"><div><h1>Account and updates</h1><p>Your Bitty Buddies account, licence keys and app version.</p></div></div>
       <div class="set-grid">
         <div class="card"><h2>Account</h2><p id="acct-text"></p><div class="row" id="acct-btns"></div></div>
+        <div class="card"><h2>Discord perks</h2><p id="discord-text"></p><div class="row" id="discord-btns" hidden><button class="btn go" type="button" data-act="discord">Join the Discord</button><button class="btn" type="button" data-act="redeem">Link Discord on my account page</button></div></div>
         <div class="card"><h2>Licence keys</h2><p id="keys-text"></p><div class="row"><button class="btn" type="button" data-act="licence">Licence keys…</button><button class="btn" type="button" data-act="redeem">Redeem a purchase code</button></div></div>
         <div class="card"><h2>Updates</h2><p id="upd-text"></p><div class="row" id="upd-btns"></div><div id="upd-test"></div></div>
       </div>
@@ -272,6 +309,7 @@
   <div id="toast" role="status" aria-live="polite"></div>
   <script src="../shared/pixel.js"></script>
   <script src="../shared/outfits.js"></script>
+  <script src="../shared/skin.js"></script>
   <script src="shop.js"></script>
 </body>
 </html>

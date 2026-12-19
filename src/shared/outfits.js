@@ -21,7 +21,12 @@
     cowboy: { rows: ['..NNN..', '.nNNNn.', 'NNNNNNN'], cols: { N: '#A0703A', n: '#6B4423' } },
     wizard: { rows: ['...U...', '..UsU..', '..UUU..', '.UUUsU.', 'UUUUUUU'], cols: { U: '#6A4BC4', s: '#FFD84A' } },
     golden: { rows: ['Y.W.Y.Y', 'YYYYYYY', 'YBYRYBY'], cols: { Y: '#FFC93C', W: '#FFFFFF', B: '#5BA8E8', R: '#D6392F' } },
-    heart: { rows: ['.R.R.', 'RRRRR', '.RRR.', '..R..'], cols: { R: '#FF4F7B' } }
+    heart: { rows: ['.R.R.', 'RRRRR', '.RRR.', '..R..'], cols: { R: '#FF4F7B' } },
+    // Weekly Discord hats (1.4): Discord members get a different one each week, and keep every one they've had.
+    headset: { rows: ['.KKKKK.', 'K.....K', 'G.....G'], cols: { K: '#2A2A30', G: '#6CBE4E' } },
+    bandana: { rows: ['.RRRRR.', 'RRWRRRR', '......R'], cols: { R: '#D6392F', W: '#F6F6F2' } },
+    antenna: { rows: ['..Y..', '..K..', '..K..', 'KKKKK'], cols: { Y: '#FFD84A', K: '#3A3F4B' } },
+    beret: { rows: ['...K...', '.BBBBB.', 'BBBBBBB'], cols: { K: '#1E1E24', B: '#2E345C' } }
   };
   function hatAnchor(grid) {
     for (let y = 0; y < grid.length; y++) {

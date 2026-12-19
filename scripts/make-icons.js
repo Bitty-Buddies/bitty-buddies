@@ -1,7 +1,6 @@
 // Generates the app icon and tray icons from the Pup sprite.
 //   build/icon.png            1024x1024 app icon (electron-builder makes .ico / .icns from it)
 //   assets/tray.png / @2x     Windows tray icon
-//   assets/trayTemplate*.png  macOS menu-bar icon (black silhouette, auto-tinted)
 const fs = require('fs');
 const path = require('path');
 const { PNG } = require('pngjs');
@@ -45,6 +44,4 @@ fs.mkdirSync(path.join(root, 'assets'), { recursive: true });
 fs.writeFileSync(path.join(root, 'build', 'icon.png'), render(1024, { bg: true, pad: 120 }));
 fs.writeFileSync(path.join(root, 'assets', 'tray.png'), render(16, { pad: 0 }));
 fs.writeFileSync(path.join(root, 'assets', 'tray@2x.png'), render(32, { pad: 0 }));
-fs.writeFileSync(path.join(root, 'assets', 'trayTemplate.png'), render(16, { template: true, pad: 0 }));
-fs.writeFileSync(path.join(root, 'assets', 'trayTemplate@2x.png'), render(32, { template: true, pad: 0 }));
 console.log('Icons written.');

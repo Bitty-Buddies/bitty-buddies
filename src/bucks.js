@@ -14,7 +14,7 @@ const DAILY_CAP = 300;
 const SLOW_RATE = 0.25;
 const DAILY_GIFT = 25;
 const PER_MINUTE = 0.5;                         // buddies out: 1 every 2 minutes
-const EVENT_BUCKS = { nap: 2, ball: 3, battle: 5, play: 3 };
+const EVENT_BUCKS = { nap: 2, ball: 3, battle: 5, play: 3, visit: 5 };   // visit: a friend's buddy dropped by with a gift
 const EVENTS_PER_HOUR = 20;                     // naps, games and battles together
 const PLAY_PER_HOUR = 10;                       // you playing with them (clicks): spam earns nothing extra
 const LEVELS = [0, 180, 600, 1500, 3000];       // friendship: minutes that buddy has been out (0, 3h, 10h, 25h, 50h)
@@ -85,7 +85,7 @@ function event(w, kind, now = new Date()) {
   roll(w, now);
   if (kind === 'play') { if (w.hourPlay >= PLAY_PER_HOUR) return 0; w.hourPlay++; }
   else { if (w.hourEvents >= EVENTS_PER_HOUR) return 0; w.hourEvents++; }
-  const stat = { nap: 'naps', ball: 'balls', battle: 'battles', play: 'plays' }[kind];
+  const stat = { nap: 'naps', ball: 'balls', battle: 'battles', play: 'plays', visit: 'visits' }[kind];
   w.stats[stat] = (w.stats[stat] || 0) + 1;
   return add(w, amount, now);
 }

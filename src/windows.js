@@ -20,6 +20,16 @@ if (process.platform === 'win32') {
       SetWindowPos: user32.func('bool SetWindowPos(void *hWnd, void *after, int x, int y, int cx, int cy, uint32 flags)'),
       RECT
     };
+    // For "react to what you're doing" (1.4): which apps have windows open. Titles and program names stay on this PC.
+    const kernel32 = koffi.load('kernel32.dll');
+    koffi.proto('bool __stdcall BB_EnumProc(void *hwnd, intptr_t lp)');
+    Object.assign(api, {
+      EnumWindows: user32.func('bool __stdcall EnumWindows(BB_EnumProc *cb, intptr_t lp)'),
+      GetWindowTextW: user32.func('int __stdcall GetWindowTextW(void *hWnd, _Out_ uint8_t *buf, int max)'),
+      OpenProcess: kernel32.func('void * __stdcall OpenProcess(uint32 access, bool inherit, uint32 pid)'),
+      QueryFullProcessImageNameW: kernel32.func('bool __stdcall QueryFullProcessImageNameW(void *h, uint32 flags, _Out_ uint8_t *buf, _Inout_ uint32 *size)'),
+      CloseHandle: kernel32.func('bool __stdcall CloseHandle(void *h)')
+    });
   } catch { api = null; }
 }
 
@@ -75,4 +85,38 @@ function moveWindow(dx) {
 
 function release() { held = null; }
 
-module.exports = { supported: () => !!api, pickWindow, moveWindow, release };
+// Every visible, titled top-level window: [{ title, exe, path }]. [] if this isn't Windows or anything fails.
+function listWindows() {
+  if (!api || !api.EnumWindows) return [];
+  const out = [], paths = new Map();
+  try {
+    const title = Buffer.alloc(512);
+    api.EnumWindows((hwnd) => {
+      try {
+        if (out.length >= 300 || !api.IsWindowVisible(hwnd)) return true;
+        title.fill(0);
+        const n = api.GetWindowTextW(hwnd, title, 256);
+        if (n <= 0) return true;
+        const pid = [0];
+        api.GetWindowThreadProcessId(hwnd, pid);
+        if (pid[0] === process.pid) return true;
+        let full = paths.get(pid[0]);
+        if (full === undefined) {
+          full = '';
+          const h = api.OpenProcess(0x1000, false, pid[0]);   // PROCESS_QUERY_LIMITED_INFORMATION
+          if (h) {
+            const buf = Buffer.alloc(1040), size = [520];
+            if (api.QueryFullProcessImageNameW(h, 0, buf, size)) full = buf.toString('utf16le', 0, size[0] * 2);
+            api.CloseHandle(h);
+          }
+          paths.set(pid[0], full);
+        }
+        out.push({ title: title.toString('utf16le', 0, n * 2), path: full, exe: full.split('\\').pop().toLowerCase() });
+      } catch { /* skip this one */ }
+      return true;
+    }, 0);
+  } catch { return []; }
+  return out;
+}
+
+module.exports = { supported: () => !!api, pickWindow, moveWindow, release, listWindows };
