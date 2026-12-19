@@ -120,6 +120,10 @@
     .btn:disabled { opacity: .6; cursor: default; }
     .foot-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; padding-top: 12px; border-top: 2px solid #EEF2F6; }
     .empty { color: var(--muted); padding: 8px 0; }
+    .achs { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+    .ach { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; background: #fff; border: 3px solid var(--ink); box-shadow: 3px 3px 0 var(--ink); }
+    .ach .ic { font-size: 26px; line-height: 1; } .ach b { display: block; } .ach span { font-size: 13px; color: var(--muted); }
+    .ach.locked { opacity: .5; box-shadow: none; }
     .bigcode { font: 700 34px/1.2 ui-monospace, Consolas, monospace; letter-spacing: .12em; margin: 4px 0 10px; }
     .field { display: grid; gap: 4px; margin-top: 12px; font-weight: 700; }
     .field input, .field select, #fr-add-code, #tw-channel { font: inherit; padding: 8px 10px; border: 2px solid var(--ink); background: #fff; }
@@ -167,6 +171,7 @@
       <button role="tab" data-tab="onscreen">On screen now <span class="count" id="live-count"></span></button>
       <button role="tab" data-tab="hats">Hats and outfits</button>
       <button role="tab" id="tab-book" data-tab="book">Buddy Book</button>
+      <button role="tab" data-tab="achievements">Achievements <span class="count" id="ach-count"></span></button>
       <button role="tab" data-tab="skins">Skin buddies</button>
       <button role="tab" data-tab="friends">Friends <span class="count" id="friends-count"></span></button>
     </nav>
@@ -221,6 +226,10 @@
       <div class="head"><div><h1>Monthly events</h1><p>A limited buddy every month. Open Bitty Buddies at any time that month and it's yours for good.</p></div></div>
       <div class="doors events" id="events"></div>
     </section>
+    <section id="panel-achievements" hidden>
+      <div class="head"><div><h1>Achievements</h1><p id="ach-intro">Things you've done with your buddies. Signed in? They show on your Buddy Book on the website too.</p></div></div>
+      <div class="achs" id="achs"></div>
+    </section>
     <section id="panel-skins" hidden>
       <div class="head"><div><h1>Skin buddies</h1><p>Turn a character skin file (a 64 by 64 PNG) into your own little buddy.</p></div>
         <button class="btn go" type="button" id="skin-add">Make a buddy from a skin…</button></div>
@@ -265,8 +274,10 @@
       <div class="head"><div><h1>Account and updates</h1><p>Your Bitty Buddies account, licence keys and app version.</p></div></div>
       <div class="set-grid">
         <div class="card"><h2>Account</h2><p id="acct-text"></p><div class="row" id="acct-btns"></div></div>
-        <div class="card"><h2>Discord perks</h2><p id="discord-text"></p><div class="row" id="discord-btns" hidden><button class="btn go" type="button" data-act="discord">Join the Discord</button><button class="btn" type="button" data-act="redeem">Link Discord on my account page</button></div></div>
-        <div class="card"><h2>Licence keys</h2><p id="keys-text"></p><div class="row"><button class="btn" type="button" data-act="licence">Licence keys…</button><button class="btn" type="button" data-act="redeem">Redeem a purchase code</button></div></div>
+        <div class="card"><h2>Discord perks</h2><p id="discord-text"></p><div class="row" id="discord-btns" hidden><button class="btn go" type="button" data-act="discord">Join the Discord</button><button class="btn" type="button" data-act="account-page">Link Discord on my account page</button></div></div>
+        <div class="card"><h2>Packs you've bought</h2><p id="keys-text"></p>
+          <div class="row"><button class="btn go" type="button" data-act="redeem">Redeem a purchase code…</button><button class="btn" type="button" data-act="licence">Add a licence key…</button></div>
+          <p class="cap">Bought a pack? Redeem the code from your receipt email here. You don't need an account. Got a key that starts with BITTY-? Use Add a licence key.</p></div>
         <div class="card"><h2>Updates</h2><p id="upd-text"></p><div class="row" id="upd-btns"></div><div id="upd-test"></div></div>
       </div>
     </section>
@@ -287,19 +298,19 @@
       <div id="book"></div>
     </section>
     <section id="panel-packs" hidden>
-      <p class="intro" id="packs-intro">Extra packs are a one-off payment, no subscription. You buy in our shop in your browser, then redeem the code from your receipt email and the pack unlocks here.</p>
+      <p class="intro" id="packs-intro">Extra packs are a one-off payment, no subscription. You buy in our shop in your browser, then redeem the code from your receipt email right here and the pack unlocks.</p>
       <div class="grid packs" id="paid"></div>
       <div id="already">
       <h2>Already bought one?</h2>
       <ol class="steps">
         <li>Find the purchase code in your receipt email.</li>
-        <li>Redeem it on your account page.</li>
-        <li id="step-signin">Sign in here with the same account and the pack unlocks.</li>
+        <li>Press <b>Redeem a purchase code</b> and paste it in. The pack unlocks on this PC straight away. No account needed.</li>
+        <li id="step-signin">Signed in? The pack is saved to your account too, so it unlocks on your other PCs.</li>
       </ol>
       <div class="row">
-        <button class="act" type="button" id="go-redeem">Redeem a code</button>
+        <button class="act" type="button" id="go-redeem">Redeem a purchase code…</button>
+        <button class="act ghost" type="button" id="go-licence">Add a licence key…</button>
         <button class="act ghost" type="button" id="go-signin">Sign in…</button>
-        <button class="act ghost" type="button" id="go-licence">Licence keys…</button>
       </div>
       </div>
       <p class="cap">Buddy Bucks can't buy packs, and packs never cost Buddy Bucks.</p>

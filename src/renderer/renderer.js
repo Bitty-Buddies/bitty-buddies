@@ -84,6 +84,8 @@
     return z;
   }
   const canCatch = d => d && d.kind !== 'build' && !d.zombie && !d.immune;
+  // Zombies go after everyone on foot, soldiers and survivors included. Immune ones can't turn, but they still get bitten.
+  const canHunt = d => d && d.kind !== 'build' && !d.zombie && !d.vehicle && !d.flies;
   const isBiter = t => !t.isBuild && (t.def.zombie || t.infected);
   const NOBITE = ['visit', 'held', 'ride', 'leap', 'carried', 'climb', 'cling', 'fly', 'winJump', 'tug', 'battle', 'conga', 'fall'];
   // Zombies get tangled up in barbed wire.
@@ -122,7 +124,7 @@
     h.say('📦', 1.4);
   }
   function findPrey(z) {
-    return things.filter(p => p !== z && !p.isBuild && canCatch(p.def) && !p.infected && !NOBITE.includes(p.state) && Math.abs(p.x - z.x) < 900)
+    return things.filter(p => p !== z && !p.isBuild && !p.visitor && canHunt(p.def) && !p.infected && !NOBITE.includes(p.state) && !(p.bittenAt > clock - 8) && Math.abs(p.x - z.x) < 1400)
       .sort((a, b) => Math.abs(a.x - z.x) - Math.abs(b.x - z.x))[0] || null;
   }
   function findSick(m) {
@@ -130,13 +132,26 @@
       .sort((a, b) => Math.abs(a.x - m.x) - Math.abs(b.x - m.x))[0] || null;
   }
   // Gore (off unless turned on in the tray): blood drops fly, land and leave splats that fade away.
-  function bleed(x, y, n) {
+  // Blood comes in a few shades (fresh, dark, almost black), as drops that fly, fall and pool where they land.
+  const BLOOD = ['#B3121B', '#8A0B12', '#6B070C', '#C8202A', '#4A0408'];
+  function bleed(x, y, n, { dir = 0, force = 1 } = {}) {
     if (!gore) return;
-    for (let i = 0; i < n; i++) puff('blood', x, y, { vx: rand(-110, 110), vy: rand(-180, -40), g: 900, life: 2, size: rand(0.6, 1.2) });
+    for (let i = 0; i < n; i++) {
+      const spray = dir ? dir * rand(40, 220) * force : rand(-130, 130) * force;
+      puff('blood', x, y, { vx: spray, vy: rand(-240, -30) * force, g: 950, life: 2.4, size: rand(0.5, 1.4), col: pick(BLOOD), trail: [] });
+    }
+  }
+  // Bits of flesh for a brutal bite: chunky, tumble, and leave a smear.
+  function gibs(x, y, n, dir) {
+    if (!gore) return;
+    for (let i = 0; i < n; i++) puff('gib', x, y, { vx: dir * rand(30, 160) + rand(-40, 40), vy: rand(-260, -90), g: 1000, life: 2.2, size: rand(1, 1.8), col: pick(['#C0505A', '#9A2E36', '#E07A7A', '#7A1E24']), spin: rand(-8, 8) });
   }
   function splat(x, size) {
     if (!gore) return;
-    splats.push({ x, w: size, born: clock, life: rand(18, 30), dots: Array.from({ length: 3 + Math.floor(size) }, () => [rand(-size, size), rand(0, 1)]) });
+    // Land near an existing pool and it grows instead of adding a new one.
+    const near = splats.find(sp => Math.abs(sp.x - x) < sp.w + size && clock - sp.born < sp.life - 4);
+    if (near) { near.w = Math.min(near.w + size * 0.35, 18 * scale); near.born = Math.max(near.born, clock - 2); near.dots.push([x - near.x, rand(0, 1)]); return; }
+    splats.push({ x, w: size, born: clock, life: rand(30, 45), dots: Array.from({ length: 3 + Math.floor(size) }, () => [rand(-size, size), rand(0, 1)]) });
     if (splats.length > 80) splats.shift();
   }
 
@@ -156,7 +171,7 @@
   }
 
   // States where a pet is doing its own thing and shouldn't be pulled into games.
-  const LOCKED = ['visit', 'held', 'ride', 'leap', 'climb', 'cling', 'battle', 'fall', 'dizzy', 'cheer', 'eat', 'love', 'carried', 'goGrab', 'haul', 'goWin', 'winJump', 'tug', 'goFix', 'fix', 'fly', 'cast', 'hunt', 'bite', 'goCure', 'cure'];
+  const LOCKED = ['aim', 'roar', 'pounce', 'hurt', 'visit', 'held', 'ride', 'leap', 'climb', 'cling', 'battle', 'fall', 'dizzy', 'cheer', 'eat', 'love', 'carried', 'goGrab', 'haul', 'goWin', 'winJump', 'tug', 'goFix', 'fix', 'fly', 'cast', 'hunt', 'bite', 'goCure', 'cure'];
   const MOVERS = ['walk', 'chase', 'fetch', 'snack', 'conga', 'toWall', 'goGrab', 'haul', 'goWin', 'goFix', 'fly', 'hunt', 'goCure'];
 
   // ---------- things (pets + builds) ----------
@@ -265,6 +280,7 @@
     }
     next() {
       if (this.isBuild) { this.state = 'rest'; return; }
+      if (nightStep(this)) return;
       // Treats and balls are irresistible.
       const tr = nearestTreat(this);
       if (tr && Math.random() < 0.85) { this.set('snack', 14); this.target = tr; tr.claimed = this; return; }
@@ -278,7 +294,7 @@
         const sick = findSick(this);
         if (sick) { this.set('goCure', 30); this.patient = sick; this.say('!', 1.2); return; }
       }
-      if (mischief && isBiter(this) && Math.random() < (this.def.zombie ? 0.35 : 0.25)) {
+      if (isBiter(this) && Math.random() < (this.def.zombie ? 0.45 : 0.3)) {   // zombies hunt whether or not Mischief is on
         const prey = findPrey(this);
         if (prey) { this.set('hunt', 20); this.prey = prey; this.say('🧠', 1.6); return; }
       }
@@ -340,7 +356,24 @@
         this.dripT -= dt;
         if (this.dripT <= 0) { this.dripT = rand(0.6, 1.6); splat(this.x + this.wpx() * (this.dir > 0 ? 0.3 : 0.7), rand(0.8, 1.6) * scale); }
       }
+      if (gore && this.bleedFor > clock) {        // a fresh bite wound keeps bleeding for a while
+        this.woundT = (this.woundT || 0) - dt;
+        if (this.woundT <= 0) { this.woundT = rand(0.15, 0.5); puff('blood', this.x + this.wpx() / 2 + rand(-2, 2), this.top() + this.hpx() * 0.35, { vx: rand(-25, 25), vy: rand(-30, 10), g: 900, life: 2, size: rand(0.5, 1), col: pick(BLOOD), trail: [] }); }
+      }
       if (S === 'hunt' || S === 'goCure' || S === 'bite' || S === 'cure') return outbreakStep(this, dt);
+      if (S === 'stalk' || S === 'pounce') {      // Night Shift: the big one creeps, then leaps
+        const sp = S === 'pounce' ? this.runSpeed() * 2.2 : this.walkSpeed() * 0.7;
+        this.x += this.dir * sp * dt;
+        if (this.x <= 0 || this.x >= Math.max(0, W() - this.wpx())) { this.x = clamp(this.x, 0, Math.max(0, W() - this.wpx())); this.dir *= -1; }
+        if (S === 'pounce' && this.prey && things.includes(this.prey) && Math.abs((this.prey.x + this.prey.wpx() / 2) - (this.x + this.wpx() / 2)) < this.wpx() * 0.6) {
+          const p = this.prey; this.prey = null;
+          p.say('😱', 1.6); p.set('dizzy', 2.4); p.knockT = 0.25; dust(p.x + p.wpx() / 2, H(), 6);
+          this.set('roar', 1.2);
+          return;
+        }
+        if ((this.timer -= dt) <= 0) { this.prey = null; this.next(); }
+        return;
+      }
 
       if (S === 'goWin') {                     // run to just under the window's bottom edge
         const w = this.win;
@@ -688,15 +721,34 @@
     t.timer -= dt;
     if (S === 'bite' || S === 'cure') {
       const p = S === 'bite' ? t.prey : t.patient;
+      if (S === 'bite' && p && things.includes(p)) {     // gnawing: the zombie jerks in and out, the victim shakes
+        t.offX = Math.sin(clock * 40) * 1.5 * scale;
+        p.offX = Math.sin(clock * 47) * scale;
+        if (gore && t.done && Math.random() < dt * 14) bleed(p.x + p.wpx() / 2, p.top() + p.hpx() * 0.3, 2, { dir: t.dir, force: 0.7 });
+      }
       if (!t.done && t.timer < (S === 'bite' ? 0.5 : 0.6)) {
         t.done = true;
         if (p && things.includes(p)) {
           const px = p.x + p.wpx() / 2;
-          if (S === 'bite' && canCatch(p.def) && !p.infected) {
+          if (S === 'bite' && canHunt(p.def) && !p.infected) {
+            const ny = p.top() + p.hpx() * 0.3;           // the neck
             t.lunge = 0.3; t.say('😋', 1.4);
-            p.infected = true; p.say('🧟', 2.2);
-            for (let k = 0; k < 8; k++) puff('spark', px, p.top() + p.hpx() * 0.4, { vx: rand(-90, 90), vy: rand(-110, -20), g: 200, life: 0.7, col: pick(['#8DB87A', '#B8E08A', '#6A9258']) });
-            bleed(px, p.top() + p.hpx() * 0.4, 12); splat(px, rand(2.5, 4) * scale);
+            p.bittenAt = clock;
+            if (gore) {                                   // arterial spray, chunks, a pool, and the victim keeps bleeding
+              bleed(px, ny, 28, { dir: t.dir, force: 1.3 }); bleed(px, ny, 10);
+              gibs(px, ny, 7, t.dir);
+              splat(px, rand(4, 6) * scale);
+              p.bleedFor = clock + rand(10, 16); p.dripT = 0;
+              t.bloody = clock + 25;                       // a bloody mouth for a while
+            }
+            if (canCatch(p.def)) {
+              p.infected = true; p.say('🧟', 2.2);
+              for (let k = 0; k < 8; k++) puff('spark', px, ny, { vx: rand(-90, 90), vy: rand(-110, -20), g: 200, life: 0.7, col: pick(['#8DB87A', '#B8E08A', '#6A9258']) });
+            } else {                                      // immune: bitten, but they shove the zombie off
+              p.say('💢', 1.6); t.set('dizzy', 2.2); t.say('💫', 1.2);
+              t.x = clamp(t.x - t.dir * 6 * scale, 0, Math.max(0, W() - t.wpx()));
+              puff('pow', px, ny, { life: 0.35 });
+            }
             report();
           } else if (S === 'cure' && p.infected) {
             p.infected = false; heart(p); p.say('❤', 1.8); t.say('💉', 1.4);
@@ -709,7 +761,7 @@
       return;
     }
     const tgt = S === 'hunt' ? t.prey : t.patient;
-    const ok = tgt && things.includes(tgt) && (S === 'hunt' ? !tgt.infected && canCatch(tgt.def) && !NOBITE.includes(tgt.state) : tgt.infected);
+    const ok = tgt && things.includes(tgt) && (S === 'hunt' ? !tgt.infected && canHunt(tgt.def) && !NOBITE.includes(tgt.state) : tgt.infected);
     if (!ok || t.timer <= 0) { t.prey = null; t.patient = null; return t.next(); }
     if (S === 'hunt' && Math.random() < dt * 0.9 && defend(t)) return;
     const dx = (tgt.x + tgt.wpx() / 2) - (t.x + t.wpx() / 2);
@@ -725,8 +777,67 @@
     }
     t.dir = Math.sign(dx) || t.dir;
     t.done = false;
-    if (S === 'hunt') { t.state = 'bite'; t.timer = 1; tgt.set('dizzy', 2.6); tgt.dir = -t.dir; }
+    if (S === 'hunt') { t.state = 'bite'; t.timer = gore ? 1.6 : 1; tgt.set('dizzy', gore ? 3.2 : 2.6); tgt.dir = -t.dir; }
     else { t.state = 'cure'; t.timer = 1.6; tgt.set('sit', 2.4); }
+  }
+
+  // ---------- Night Shift ----------
+  const isMonster = t => !t.isBuild && !!t.def.monster;
+  const isKid = t => !t.isBuild && !t.visitor && !t.def.monster && !t.def.zombie && t.id.startsWith('nightshift/');
+  let nightUntil = 0;
+  function nightStep(t) {
+    const d = t.def;
+    const near = (list, range) => list.filter(o => o !== t && !LOCKED.includes(o.state) && Math.abs((o.x + o.wpx() / 2) - (t.x + t.wpx() / 2)) < range * (scale / 4))
+      .sort((a, b) => Math.abs(a.x - t.x) - Math.abs(b.x - t.x))[0];
+    if (d.hero) {                                 // a torch or a slingshot drives a monster back
+      const m = near(things.filter(isMonster), clock < nightUntil ? 420 : 280);
+      if (m && Math.random() < 0.7) {
+        t.dir = m.x > t.x ? 1 : -1; t.set('aim', 1.6);
+        m.dir = t.dir;                            // pushed away from the kid
+        if (m.def.boss) { m.set('hurt', 1.4); m.say('💫', 1.2); }
+        else { m.set('dizzy', 2); m.say('💫', 1.2); m.x = clamp(m.x + t.dir * 8 * scale, 0, Math.max(0, W() - m.wpx())); }
+        if (d.hero === 'sling') puff('spark', t.x + t.wpx() / 2 + t.dir * 6 * scale, t.top() + t.hpx() * 0.5, { vx: t.dir * 260, vy: -40, g: 300, life: 0.5, col: '#9A9488' });
+        return true;
+      }
+    }
+    if (d.boss) {                                 // stalk, roar, pounce on a kid
+      const kid = near(things.filter(o => !o.isBuild && !o.def.monster && !o.visitor), 500);
+      const r = Math.random();
+      if (kid && r < 0.35) { t.dir = kid.x > t.x ? 1 : -1; t.prey = kid; t.set('pounce', 1.6); t.say('!', 0.8); return true; }
+      if (r < 0.55) { t.set('roar', 1.6); for (const o of things.filter(o => !o.isBuild && !o.def.monster && !LOCKED.includes(o.state) && Math.abs(o.x - t.x) < 300 * (scale / 4))) { o.say('😱', 1.4); o.dir = o.x > t.x ? 1 : -1; o.set('walk', rand(2, 3)); } return true; }
+      if (r < 0.9) { t.dir = Math.random() < 0.5 ? 1 : -1; t.set('stalk', rand(3, 6)); return true; }
+    }
+    if (d.monster && !d.boss) {                   // Gloops wobble over to the nearest kid
+      const kid = near(things.filter(isKid), 600);
+      if (kid && Math.random() < 0.4) { t.dir = kid.x > t.x ? 1 : -1; t.set('walk', rand(2, 4)); return true; }
+    }
+    return false;
+  }
+  // "Lights out": the screen goes dark for a bit and only torches, the treehouse and the arcade light it.
+  function lightsOut(seconds = 20) {
+    nightUntil = clock + seconds;
+    for (const k of things.filter(t => t.def.hero)) k.say('!', 1.2);
+    for (const m of things.filter(isMonster)) { m.say('👀', 2); if (!LOCKED.includes(m.state)) m.set(m.def.boss ? 'stalk' : 'walk', rand(3, 5)); }
+  }
+  function drawDark() {
+    if (clock >= nightUntil) return;
+    const left = nightUntil - clock, a = Math.min(1, (20 - left) / 1.5, left / 1.5) * 0.72;
+    if (a <= 0) return;
+    ctx.save();
+    ctx.fillStyle = `rgba(4,6,18,${a})`;
+    ctx.fillRect(0, 0, W(), H());
+    ctx.globalCompositeOperation = 'destination-out';
+    const light = (x, y, r) => { const g = ctx.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2); };
+    for (const t of things) {
+      if (t.def.hero === 'torch') light(t.x + t.wpx() / 2 + t.dir * 14 * scale, t.top() + t.hpx() * 0.5, 34 * scale);
+      else if (t.isBuild && t.def.glow) light(t.x + t.def.glow.x * scale, t.top() + t.def.glow.y * scale, t.def.glow.r * scale * 2.2);
+      else if (!t.isBuild && !t.def.monster) light(t.x + t.wpx() / 2, t.top() + t.hpx() / 2, 9 * scale);
+    }
+    ctx.restore();
+    for (const m of things.filter(isMonster)) {   // monsters' eyes glow in the dark
+      ctx.fillStyle = m.def.boss ? 'rgba(255,180,60,.9)' : 'rgba(127,255,216,.9)';
+      ctx.fillRect(Math.round(m.x + m.wpx() * (m.dir > 0 ? 0.7 : 0.25)), Math.round(m.top() + m.hpx() * (m.def.boss ? 0.15 : 0.45)), scale, scale);
+    }
   }
 
   // ---------- games ----------
@@ -1091,6 +1202,32 @@
     }));
   }
 
+  // Gore: a zombie's mouth is bloody after a bite, and a bitten buddy has a bloody neck.
+  function drawBlood(t, grid) {
+    const y0 = grid.findIndex(r => r.some(Boolean));
+    if (y0 < 0) return;
+    const front = (row) => { if (!row) return -1; if (t.dir > 0) { for (let x = row.length - 1; x >= 0; x--) if (row[x]) return x; } else { for (let x = 0; x < row.length; x++) if (row[x]) return x; } return -1; };
+    const ox = t.x + t.offX, oy = t.top(), px = scale;
+    ctx.fillStyle = '#9A0E16';
+    if (t.bloody > clock) {                     // mouth: the front of the face, a few rows down, dripping
+      const my = y0 + 4, mx = front(grid[my]);
+      if (mx >= 0) {
+        const bx = t.dir > 0 ? mx - 1 : mx;
+        ctx.fillRect(Math.round(ox + bx * px), Math.round(oy + my * px), px * 2, px);
+        ctx.fillRect(Math.round(ox + (t.dir > 0 ? mx : mx) * px), Math.round(oy + (my + 1) * px), px, px * (1 + (Math.floor(clock * 2) % 2)));
+      }
+    }
+    if (t.bleedFor > clock) {                   // neck wound
+      const ny = y0 + 6, row = grid[ny] || [];
+      const xs = row.map((c, i) => (c ? i : -1)).filter(i => i >= 0);
+      if (xs.length) {
+        const mid = xs[Math.floor(xs.length / 2)];
+        ctx.fillRect(Math.round(ox + mid * px), Math.round(oy + ny * px), px * 2, px * 2);
+        ctx.fillStyle = '#C41E28'; ctx.fillRect(Math.round(ox + mid * px), Math.round(oy + ny * px), px, px);
+      }
+    }
+  }
+
   // A visiting buddy wears a little tag: whose buddy it is.
   function drawNameTag(t) {
     const text = `${t.visitor.name} · ${t.visitor.by}`;
@@ -1158,6 +1295,7 @@
       return;
     }
     ctx.drawImage(f.img, Math.round(t.x + t.offX), Math.round(t.top()), t.wpx(), t.hpx());
+    if (gore && (t.bloody > clock || t.bleedFor > clock)) drawBlood(t, f.grid);
     if (t.hat && !t.isBuild) drawHat(t, f.grid, t.x + t.offX, t.top());
   }
 
@@ -1179,11 +1317,15 @@
     for (let i = splats.length - 1; i >= 0; i--) {      // gore: splats on the ground, fading out
       const sp = splats[i], age = clock - sp.born;
       if (age > sp.life) { splats.splice(i, 1); continue; }
-      ctx.globalAlpha = Math.min(1, (sp.life - age) / 4) * 0.9;
-      ctx.fillStyle = '#8E1A1A';
-      ctx.fillRect(Math.round(sp.x - sp.w), H() - Math.max(1, scale * 0.5), Math.round(sp.w * 2), Math.max(1, scale * 0.5));
-      ctx.fillStyle = '#B82A2A';
-      for (const [dx, k] of sp.dots) ctx.fillRect(Math.round(sp.x + dx), H() - scale * (0.5 + k * 0.5), scale * 0.5, scale * 0.5);
+      // Fresh blood is bright and wet, then it dries darker and fades.
+      const dry = Math.min(1, age / 12);
+      ctx.globalAlpha = Math.min(1, (sp.life - age) / 5) * 0.95;
+      ctx.fillStyle = dry < 0.5 ? '#9A0E16' : '#5E080D';
+      ctx.fillRect(Math.round(sp.x - sp.w), H() - Math.max(1, scale * 0.6), Math.round(sp.w * 2), Math.max(1, scale * 0.6));
+      ctx.fillRect(Math.round(sp.x - sp.w * 0.6), H() - Math.max(2, scale), Math.round(sp.w * 1.2), Math.max(1, scale * 0.4));
+      ctx.fillStyle = dry < 0.5 ? '#C41E28' : '#7A0E14';
+      for (const [dx, k] of sp.dots) ctx.fillRect(Math.round(sp.x + dx), H() - scale * (0.5 + k * 0.6), scale * 0.5, scale * 0.5);
+      if (dry < 0.4) { ctx.fillStyle = 'rgba(255,190,190,.5)'; ctx.fillRect(Math.round(sp.x - sp.w * 0.3), H() - Math.max(1, scale * 0.6), Math.max(1, scale * 0.5), 1); }   // a wet shine
       ctx.globalAlpha = 1;
     }
     drawCables();
@@ -1247,7 +1389,19 @@
           pattern(['X'], p.x, p.y - 0.5 * s, s, '#FF7A2E');
           break;
         }
-        case 'blood': { const sz = Math.max(1, Math.round(px * p.size)); ctx.fillStyle = '#A81E1E'; ctx.fillRect(Math.round(p.x), Math.round(p.y), sz, sz); break; }
+        case 'blood': {
+          const sz = Math.max(1, Math.round(px * p.size));
+          if (p.trail) { ctx.fillStyle = p.col || '#A81E1E'; ctx.globalAlpha *= 0.5; for (const [tx, ty] of p.trail) ctx.fillRect(Math.round(tx), Math.round(ty), Math.max(1, sz - 1), Math.max(1, sz - 1)); ctx.globalAlpha = Math.max(0, fade); }
+          ctx.fillStyle = p.col || '#A81E1E'; ctx.fillRect(Math.round(p.x), Math.round(p.y), sz, Math.round(sz * (1 + Math.min(1, Math.abs(p.vy) / 400))));
+          break;
+        }
+        case 'gib': {
+          const sz = Math.max(2, Math.round(px * p.size));
+          ctx.save(); ctx.translate(Math.round(p.x), Math.round(p.y)); ctx.rotate(p.t * (p.spin || 0));
+          ctx.fillStyle = p.col; ctx.fillRect(-sz / 2, -sz / 2, sz, sz);
+          ctx.fillStyle = '#5A0A10'; ctx.fillRect(-sz / 2, sz / 4, sz, Math.max(1, sz / 4));
+          ctx.restore(); break;
+        }
         case 'dust': ctx.fillStyle = '#C9C2B8'; ctx.fillRect(Math.round(p.x), Math.round(p.y), px, px); break;
         case 'spark': ctx.fillStyle = p.col; ctx.fillRect(Math.round(p.x), Math.round(p.y), px, px); break;
         case 'smoke': { const k = p.t / p.life, sz = Math.round(px * (1 + k * 2)); ctx.fillStyle = `rgba(90,94,104,${0.55 * (1 - k)})`; ctx.fillRect(Math.round(p.x - sz / 2), Math.round(p.y - sz / 2), sz, sz); break; }
@@ -1263,6 +1417,7 @@
 
     for (const t of list) if (t.bubble && !['climb', 'cling'].includes(t.state)) drawBubble(t);
     for (const t of list) if (t.visitor) drawNameTag(t);
+    drawDark();
   }
 
   // ---------- mouse ----------
@@ -1511,6 +1666,7 @@
     else if (action === 'feed-sweets') feedFavourite('sweets');
     else if (action === 'party') party();
     else if (action === 'fireworks') fireworks();
+    else if (action === 'lightsout') lightsOut();
     else if (action === 'conga') startConga();
     else if (action === 'tidy') {
       // One pet at a time picks a target, and a pet that's about to be carried doesn't
@@ -1789,7 +1945,8 @@
       p.t += dt;
       p.vy += p.g * dt;
       p.x += p.vx * dt; p.y += p.vy * dt;
-      if (p.kind === 'blood' && p.y >= H() - 1) { splat(p.x, p.size * scale * 0.7); particles.splice(i, 1); continue; }
+      if (p.trail) { p.trail.push([p.x, p.y]); if (p.trail.length > 4) p.trail.shift(); }
+      if ((p.kind === 'blood' || p.kind === 'gib') && p.y >= H() - 1) { splat(p.x, p.size * scale * (p.kind === 'gib' ? 1.2 : 0.7)); particles.splice(i, 1); continue; }
       if (p.t >= p.life || (p.kind === 'confetti' && p.y > H())) particles.splice(i, 1);
     }
     draw();

@@ -28,18 +28,20 @@
     .list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; }
     .list li { display: flex; justify-content: space-between; align-items: center; gap: 10px; border: 3px solid var(--ink); background: #fff; padding: 6px 8px; }
     .list button { flex: none; font-size: 12px; padding: 4px 8px; box-shadow: 2px 2px 0 var(--ink); }
+      .switch { margin: 10px 0 0; font-size: 13px; } .switch button { all: unset; cursor: pointer; text-decoration: underline; color: inherit; }
   </style>
 </head>
 <body>
   <div class="card">
-    <h1>🔑 Licence keys</h1>
-    <p>One key holds every pack you buy. Got an upgraded key? Paste it here and it replaces your old one.</p>
-    <input id="key" placeholder="Paste your BITTY-… key" spellcheck="false" autocomplete="off" autofocus>
+    <h1 id="title">🔑 Licence keys</h1>
+    <p id="intro">Already have a Bitty licence key (it starts with BITTY-)? Paste it here. One key holds every pack you own, and a newer key replaces your old one.</p>
+    <input id="key" placeholder="BITTY-…" spellcheck="false" autocomplete="off" autofocus aria-labelledby="title">
     <div class="row">
       <button id="activate">Unlock</button>
       <button id="close" class="alt">Close</button>
     </div>
     <div id="msg" class="msg"></div>
+    <p id="switch" class="switch"></p>
     <ul id="list" class="list"></ul>
   </div>
   <script src="licence.js"></script>

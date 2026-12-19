@@ -764,3 +764,13 @@ body.wiki .teaser-band { margin: 0 -24px 64px; border-radius: 14px; }
 .wk-answers > div:target { outline: 2px solid var(--glow); outline-offset: 6px; border-radius: 4px; }
 @media (max-width: 640px) { .wk-stage { height: 260px; } .wk-hero { padding-top: 40px; } .wk-pack { flex-direction: column; align-items: flex-start; } }
 @media (max-width: 640px) { .wk-hero-art { flex-wrap: wrap; } .wk-hero-art canvas { zoom: .7; } body.wiki .teaser-band { margin: 0 0 64px; } .wk-feed li { flex-direction: column; gap: 4px; } }
+.book-ach { margin-top: 12px; }
+.book-ach summary { cursor: pointer; font-weight: 800; }
+.book-ach ul { list-style: none; margin: 10px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: 8px; }
+.book-ach li { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; background: rgba(255,255,255,.08); border-radius: 8px; }
+.book-ach li > span { font-size: 1.4rem; line-height: 1; }
+.book-ach li b { display: block; } .book-ach li div span { font-size: .85rem; opacity: .8; }
+.book-ach li.locked { opacity: .45; }
+.ach-list { list-style: none; margin: 8px 0 12px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr)); gap: 8px; max-height: 360px; overflow: auto; }
+.ach-list li { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border: 2px solid rgba(46,52,92,.25); }
+.ach-list li > span { font-size: 1.4rem; line-height: 1; } .ach-list li b { display: block; } .ach-list li.locked { opacity: .45; }

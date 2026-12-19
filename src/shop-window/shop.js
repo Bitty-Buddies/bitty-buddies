@@ -164,9 +164,9 @@
       box.append(card);
     }
     $('go-signin').hidden = state.signedIn;
-    $('step-signin').textContent = state.signedIn ? 'You\'re signed in, so redeemed packs unlock here by themselves.' : 'Sign in here with the same account and the pack unlocks.';
+    $('step-signin').textContent = state.signedIn ? 'You\'re signed in, so the pack is saved to your account too and unlocks on your other PCs.' : 'Optional: sign in and redeemed packs are saved to your account, so they unlock on your other PCs.';
   }
-  $('go-redeem').onclick = () => { window.shop.open('redeem'); toast('Opening your account page…'); };
+  $('go-redeem').onclick = () => window.shop.open('redeem');
   $('go-signin').onclick = () => window.shop.open('signin');
   $('go-licence').onclick = () => window.shop.open('licence');
 
@@ -211,8 +211,17 @@
     }
     $('play-last').textContent = lastPlay || 'Tip: right-click any buddy on your desktop for its own menu.';
     const quick = $('quick-spawn'); quick.textContent = '';
+    // A mix from every pack you have, packs you've bought (and skin buddies) first, so new packs show up here straight away.
     const have = state.book.filter(b => b.have);
-    const picks = [...have.filter(b => b.kind === 'pet').slice(0, 6), ...have.filter(b => b.kind === 'build').slice(0, 2)];
+    const mix = (list, n) => {
+      const groups = new Map();
+      for (const b of list) { if (!groups.has(b.pack)) groups.set(b.pack, []); groups.get(b.pack).push(b); }
+      const order = [...groups.keys()].sort((a, b) => (groups.get(b)[0].licensed || b === 'skins') - (groups.get(a)[0].licensed || a === 'skins'));
+      const out = [];
+      for (let round = 0; out.length < n && round < 20; round++) for (const k of order) { const g = groups.get(k); if (g[round] && out.length < n) out.push(g[round]); }
+      return out;
+    };
+    const picks = [...mix(have.filter(b => b.kind === 'pet'), 8), ...mix(have.filter(b => b.kind === 'build'), 2)];
     for (const b of picks) quick.append(spawnRow(b));
   }
   function spawnRow(b) {
@@ -350,6 +359,20 @@
         d.append(el('b', null, `${e.event} buddy`), el('span', null, e.status === 'soon' ? `Comes out in ${e.when}` : e.status === 'missed' ? 'Missed this one' : 'Open Bitty Buddies this month to claim it'));
       }
       box.append(d);
+    }
+  }
+
+  // ---------- 1.4: achievements ----------
+  function renderAchievements() {
+    const list = C().achievements || [];
+    const got = list.filter(a => !a.locked).length;
+    $('ach-count').textContent = got ? String(got) : '';
+    $('ach-intro').textContent = `${got} of ${list.length} unlocked. Signed in? They show on your Buddy Book on the website too.`;
+    const box = $('achs'); box.textContent = '';
+    for (const a of list) {
+      const d = el('div', 'ach' + (a.locked ? ' locked' : ''));
+      const t = el('div'); t.append(el('b', null, a.name), el('span', null, a.at ? `${a.desc} · ${new Date(a.at).toLocaleDateString('en-GB')}` : a.desc));
+      d.append(el('div', 'ic', a.icon), t); box.append(d);
     }
   }
 
@@ -505,7 +528,7 @@
   function renderCentre() {
     renderPlay();
     if (!editing) renderOnScreen(); else $('live-count').textContent = C().live.length ? String(C().live.length) : '';
-    renderSpawn(); renderAdvent(); renderEvents(); renderSkins(); renderFriends(); renderHats(); renderSettings(); renderAccount();
+    renderSpawn(); renderAdvent(); renderEvents(); renderAchievements(); renderSkins(); renderFriends(); renderHats(); renderSettings(); renderAccount();
   }
   $('play-hide').onclick = async () => render(await window.shop.set('hidden', !C().settings.hidden));
   $('play-size').onchange = async () => render(await window.shop.set('scale', Number($('play-size').value)));
@@ -520,8 +543,8 @@
     if (!editing) renderBook();
     if (state.centre) renderCentre();
   }
-  const TABS = ['play', 'spawn', 'advent', 'events', 'onscreen', 'hats', 'book', 'skins', 'friends', 'packs', 'shop', 'settings', 'account'];
-  const TITLES = { events: 'Monthly events', skins: 'Skin buddies', friends: 'Friends', advent: 'Advent calendar', play: 'Playground', spawn: 'Spawn and build', onscreen: 'On screen now', hats: 'Hats and outfits', book: 'Buddy Book', packs: 'Packs', shop: 'Bitty Shop', settings: 'Settings', account: 'Account and updates' };
+  const TABS = ['play', 'spawn', 'advent', 'events', 'onscreen', 'hats', 'book', 'achievements', 'skins', 'friends', 'packs', 'shop', 'settings', 'account'];
+  const TITLES = { achievements: 'Achievements', events: 'Monthly events', skins: 'Skin buddies', friends: 'Friends', advent: 'Advent calendar', play: 'Playground', spawn: 'Spawn and build', onscreen: 'On screen now', hats: 'Hats and outfits', book: 'Buddy Book', packs: 'Packs', shop: 'Bitty Shop', settings: 'Settings', account: 'Account and updates' };
   function showTab(tab) {
     if (!TABS.includes(tab)) tab = 'play';
     for (const b of document.querySelectorAll('[data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === tab));

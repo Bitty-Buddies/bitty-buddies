@@ -44,7 +44,26 @@
     $('account-lede').hidden = false;
   }
 
+  // Achievements from the app (1.4+), with the Buddy Bucks backup.
+  function showAchievements() {
+    const A = window.BBAchievements;
+    if (!A) return;
+    call('/account/bucks').then(b => {
+      const got = ((b.wallet || {}).app || {}).achievements || {};
+      const n = Object.keys(got).filter(k => A.BY_ID[k]).length;
+      document.getElementById('ach-count').textContent = n ? `${n} of ${A.LIST.length} unlocked.` : 'None yet. Open the Bitty Buddies app while signed in and they\'ll show here.';
+      const ul = document.getElementById('ach-list'); ul.textContent = '';
+      for (const a of A.view(got)) {
+        const li = document.createElement('li'); if (a.locked) li.className = 'locked';
+        const i = document.createElement('span'); i.setAttribute('aria-hidden', 'true'); i.textContent = a.icon;
+        const t = document.createElement('div'); const bb = document.createElement('b'); bb.textContent = a.name; const d = document.createElement('small'); d.textContent = a.at ? `${a.desc} · ${new Date(a.at).toLocaleDateString('en-GB')}` : a.desc;
+        t.append(bb, d); li.append(i, t); ul.appendChild(li);
+      }
+      document.getElementById('ach-panel').hidden = false;
+    }).catch(() => {});
+  }
   function render(data) {
+    showAchievements();
     current = data;
     const u = data.user;
     $('signed-out').hidden = true;

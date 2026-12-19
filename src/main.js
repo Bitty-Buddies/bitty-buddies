@@ -8,6 +8,7 @@ const windows = require('./windows');
 const stats = require('./stats');
 const bucks = require('./bucks');
 const reactions = require('./reactions');
+const achievements = require('./achievements');
 const twitch = require('./twitch');
 const BBSkin = require('./shared/skin');
 
@@ -200,6 +201,9 @@ ipcMain.on('things-changed', (_e, things) => {
   live = things.filter(t => t && itemUnlocked(t.id) && Number.isInteger(t.uid))
     .map(t => ({ uid: t.uid, id: t.id, hat: typeof t.hat === 'string' ? t.hat : null, zombie: t.zombie === true }));
   pushCentre();
+  if (live.length) ach('first-buddy');
+  if (live.length >= 10) ach('crowd');
+  if (live.length >= MAX_THINGS) ach('full-house');
 });
 let live = [];
 
@@ -212,15 +216,17 @@ function licenceStatus() {
   return { ...s, keys: s.keys.map(k => ({ ...k, packNames: k.packs.map(nameOf) })), configured: licence.configured() };
 }
 
-function openLicenceWindow() {
-  if (licenceWin) { licenceWin.show(); licenceWin.focus(); return; }
+// mode 'key': paste a Bitty licence key. mode 'redeem': paste the purchase code from a Payhip receipt (no account needed).
+function openLicenceWindow(mode = 'key') {
+  mode = mode === 'redeem' ? 'redeem' : 'key';
+  if (licenceWin) { licenceWin.webContents.send('licence:mode', mode); licenceWin.show(); licenceWin.focus(); return; }
   licenceWin = new BrowserWindow({
-    width: 440, height: 420, resizable: false, minimizable: false, maximizable: false,
+    width: 440, height: 470, resizable: false, minimizable: false, maximizable: false,
     fullscreenable: false, title: 'Bitty Buddies licence', alwaysOnTop: true, show: false,
     autoHideMenuBar: true,
     webPreferences: { preload: path.join(__dirname, 'licence-window', 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true }
   });
-  licenceWin.loadFile(path.join(__dirname, 'licence-window', 'licence.html'));
+  licenceWin.loadFile(path.join(__dirname, 'licence-window', 'licence.html'), { query: { mode } });
   licenceWin.once('ready-to-show', () => licenceWin.show());
   licenceWin.on('closed', () => { licenceWin = null; });
 }
@@ -239,6 +245,28 @@ ipcMain.handle('licence:activate', async (_e, key) => {
     return { ...licenceStatus(), unlocked: names.join(' and ') };
   }
   catch (e) { return { error: e.message }; }
+});
+// Redeem a purchase code straight from the app: the server turns it into a licence key, which unlocks here.
+// Signed in? The key goes on the account too. Not signed in is fine.
+ipcMain.handle('licence:redeem', async (_e, raw) => {
+  const code = String(raw || '').trim().toUpperCase().replace(/\s+/g, '');
+  if (!/^[A-Z0-9]{4,8}(-[A-Z0-9]{4,8}){2,5}$/.test(code)) return { error: 'That doesn’t look like a purchase code. It’s in your receipt email, like ABCDE-FGHIJ-KLMNO-PQRST.' };
+  if (!ACCOUNT_API) return { error: 'Redeeming isn’t set up in this version.' };
+  let d;
+  try {
+    const res = await net.fetch(`${ACCOUNT_API}/account/redeem`, { method: 'POST', headers: { 'content-type': 'application/json', ...(account ? { authorization: `Bearer ${account.token}` } : {}) }, body: JSON.stringify({ code }) });
+    d = await res.json().catch(() => ({}));
+    if (!res.ok || !d.key) return { error: d.error || 'Couldn’t redeem that code. Try again in a moment.' };
+  } catch { return { error: 'Couldn’t reach the shop server. Check you’re online and try again.' }; }
+  try {
+    const packs = await licence.activate(d.key);
+    refreshUnlocks();
+    const names = packs.map(id => (PACKS.find(p => p.id === id) || {}).name || id);
+    return { ...licenceStatus(), unlocked: names.join(' and ') };
+  } catch (e) {
+    if (/already active/.test(e.message || '')) return { ...licenceStatus(), unlocked: (d.packNames || []).join(' and ') || 'your pack', again: true };
+    return { error: e.message };
+  }
 });
 ipcMain.handle('licence:remove', async (_e, id) => { await licence.remove(id); refreshUnlocks(); return licenceStatus(); });
 ipcMain.on('licence:close', () => { if (licenceWin) licenceWin.close(); });
@@ -436,7 +464,7 @@ ipcMain.on('bucks-event', (_e, kind) => {
   if (fromStream(_e)) return;
   if (['nap', 'ball', 'battle'].includes(kind)) gained(bucks.event(wallet, kind));
   // A friend's buddy left a gift: only once per visit the app started itself.
-  if (kind === 'visit' && visitPending && Date.now() - visitPending < 3 * 60 * 1000) { visitPending = 0; gained(bucks.event(wallet, 'visit')); }
+  if (kind === 'visit' && visitPending && Date.now() - visitPending < 3 * 60 * 1000) { visitPending = 0; gained(bucks.event(wallet, 'visit')); ach('friend-visit'); }
 });
 
 function sendFriends() {
@@ -453,6 +481,8 @@ function bucksMinute() {
   const ups = bucks.friendMinute(wallet, out.filter(t => ITEMS[t.id].kind === 'pet').map(t => t.id));
   walletChanged();
   for (const u of ups) {
+    if (u.level >= 3) ach('best-buddies');
+    if (u.level >= 5) ach('forever-friend');
     const it = ITEMS[u.id];
     const who = wallet.names[u.id] || it.name;
     const extra = u.level === 2 ? `${who} will hop when your cursor comes by.`
@@ -503,15 +533,20 @@ async function pullBucks() {
     if (JSON.stringify(wallet) !== before) { walletChanged(); saveWallet(); sendFriends(); updateBucksLabel(); buildTrayMenu(); }
     // Only save back when this PC has something the backup doesn't (each save is a write on the free plan).
     const behind = Object.entries(wallet.earned).some(([k, v]) => v > (remote.earned[k] || 0)) || wallet.owned.some(id => !remote.owned.includes(id));
-    if (behind) pushBucks(true);
+    if (behind) pushBucks(true); else pushBucks();   // also sends what's unlocked here, when that has changed
   } catch { /* offline: next time */ }
 }
+let lastReport = '';
 function pushBucks(force = false) {
-  if (!account || !ACCOUNT_API || (!force && wallet.updated <= lastPush)) return;
+  if (!account || !ACCOUNT_API) return;
+  const r = appReport(), key = JSON.stringify({ ...r, at: 0, version: 0 });
+  if (key !== lastReport) force = true;          // unlocks or achievements changed: send them
+  if (!force && wallet.updated <= lastPush) return;
+  lastReport = key;
   lastPush = wallet.updated;
   net.fetch(`${ACCOUNT_API}/account/bucks`, {
     method: 'POST', headers: { authorization: `Bearer ${account.token}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ wallet: { ...wallet, keepBuilds: !!settings.keepBuilds } })   // lets the website's Buddy Book show Builds you kept free
+    body: JSON.stringify({ wallet: { ...wallet, keepBuilds: !!settings.keepBuilds, app: appReport() } })   // the website's Buddy Book and profile show what's unlocked in the app
   }).catch(() => { lastPush = 0; });
 }
 
@@ -526,6 +561,7 @@ function playList() {
   if (windows.supported()) L.push(['window', 'Grab a window', 'Everyone']);
   if (hasPack('serverroom')) L.push(['outage', 'Break a server', 'Server Room']);
   if (hasPack('outbreak')) L.push(['outbreak', 'Zombie outbreak', 'Outbreak'], ['supplydrop', 'Supply drop', 'Outbreak']);
+  if (hasPack('nightshift')) L.push(['lightsout', 'Lights out', 'Night Shift']);
   if (hasPack('mitty')) L.push(['feed-chocolate', 'Feed Mitty chocolate', "Mitty's Pack"], ['feed-sweets', 'Feed Mitty sweets', "Mitty's Pack"]);
   L.push(['fireworks', 'Fireworks', newYearTime() ? 'New Year' : 'New Year only', !newYearTime()]);
   return L.map(([id, label, from, off]) => ({ id, label, from, off: !!off }));
@@ -555,6 +591,7 @@ function centreState() {
     }),
     plays: playList(),
     advent: adventState(),
+    achievements: achievements.view(settings.achievements || {}),
     hatList: hatsFor(null),
     settings: { adventPopup: settings.adventPopup !== false, mischief: !!settings.mischief, gore: !!settings.gore, goreShown: hasPack('outbreak'), snow: settings.snow || 'auto', hidden: !!settings.hidden,
       scale: settings.scale, sizes: SIZES, login: app.getLoginItemSettings().openAtLogin, shareStats: !!settings.shareStats, buddyNews: settings.buddyNews !== false,
@@ -601,7 +638,7 @@ ipcMain.handle('centre:thing', (_e, { uid, action } = {}) => {
   if (!t || typeof action !== 'string') return false;
   const it = ITEMS[t.id], lv = bucks.level(wallet.friends[t.id] || 0);
   if (actionsFor(it, lv).some(a => a.id === action)) { playEarn(); send('thing-action', { uid, action }); }
-  else if (action === 'remove' || (it.kind === 'pet' && (action === 'hat-off' || (action.startsWith('hat:') && hatAllowed(action.slice(4), t.id))))) send('thing-action', { uid, action });
+  else if (action === 'remove' || (it.kind === 'pet' && (action === 'hat-off' || (action.startsWith('hat:') && hatAllowed(action.slice(4), t.id))))) { send('thing-action', { uid, action }); if (action.startsWith('hat:')) ach('fashion'); }
   else return false;
   return true;
 });
@@ -611,8 +648,9 @@ ipcMain.handle('centre:do', (_e, what) => {
   else if (what === 'signin') openSignInWindow();
   else if (what === 'signout') signOut();
   else if (what === 'sync') syncAccount({ announce: true });
-  else if (what === 'licence') openLicenceWindow();
-  else if (what === 'redeem') shell.openExternal(ACCOUNT_PAGE);
+  else if (what === 'licence') openLicenceWindow('key');
+  else if (what === 'redeem') openLicenceWindow('redeem');
+  else if (what === 'account-page') shell.openExternal(ACCOUNT_PAGE);
   else if (what === 'restart' && readyVersion && autoUpdater) setImmediate(() => autoUpdater.quitAndInstall());
   else if (what === 'update') checkForUpdates(true);
   else if (what === 'discord') shell.openExternal(DISCORD_INVITE);
@@ -649,6 +687,9 @@ const PAID_PACKS = [
     blurb: 'An IT team and their kit. Boot up the servers, and your engineers fix them when they break.' },
   { id: 'outbreak', name: 'Outbreak', price: '£5.99', url: 'https://payhip.com/b/UeZck', packs: ['outbreak'],
     blurb: '42 zombies, soldiers, vehicles and outpost builds. Zombies bite, the army fights back, and only the medic can cure them.' },
+  // Night Shift: shows here once it has a shop link (when it's released). Suggested price £3.99.
+  { id: 'nightshift', name: 'Night Shift', price: '£3.99', url: '', packs: ['nightshift'],
+    blurb: 'An 80s spooky adventure: kids on bikes, torches and walkie-talkies, gloopy things from a portal and something big in the dark. Turn the lights out.' },
   { id: 'bundle', name: 'Everything Bundle', price: '£11.99', url: 'https://payhip.com/b/ngN9f', packs: ['fantasy', 'builds', 'serverroom', 'outbreak', 'supporter'],
     blurb: 'Every pack: Fantasy Folk, Builds, Server Room and Outbreak, plus the Supporter Pack (a golden hat for everyone).' }
 ];
@@ -671,7 +712,7 @@ function shopState() {
     wallet: bucks.view(wallet), catalogue: bucks.CATALOGUE, book, skins: settings.skins || [],
     hats: hatsFor(null).map(h => h.id), supporter: owns('supporter'), signedIn: !!account,
     centre: centreState(),
-    paid: PAID_PACKS
+    paid: PAID_PACKS.filter(p => p.url)
       .map(p => ({ id: p.id, name: p.name, price: p.price, blurb: p.blurb, packs: p.packs, owned: paidOwned(p) }))
   };
 }
@@ -679,6 +720,7 @@ ipcMain.handle('shop:state', () => shopState());
 ipcMain.handle('shop:buy', (_e, id) => {
   try {
     const it = bucks.buy(wallet, String(id));
+    ach('shopper');
     walletChanged(); saveWallet();
     updateBucksLabel();
     if (it.item) send('spawn', it.item);   // a new buddy or decoration: bring it straight out
@@ -689,6 +731,7 @@ ipcMain.handle('shop:buy', (_e, id) => {
 ipcMain.handle('shop:name', (_e, { id, name } = {}) => {
   if (!ITEMS[id]) return shopState();
   bucks.setName(wallet, id, name);
+  if (String(name || '').trim()) ach('named');
   walletChanged(); saveWallet();
   return shopState();
 });
@@ -697,12 +740,12 @@ ipcMain.handle('shop:spawn', (_e, id) => { if (itemUnlocked(id)) send('spawn', i
 ipcMain.handle('shop:open', (_e, what) => {
   const p = PAID_PACKS.find(x => x.id === what);
   if (p) shell.openExternal(p.url);
-  else if (what === 'redeem') shell.openExternal(ACCOUNT_PAGE);
+  else if (what === 'redeem') openLicenceWindow('redeem');
   else if (what === 'signin') openSignInWindow();
-  else if (what === 'licence') openLicenceWindow();
+  else if (what === 'licence') openLicenceWindow('key');
   return true;
 });
-ipcMain.handle('shop:hats', (_e, hat) => { if (!hat || hatAllowed(hat, null)) send('set-hats', hat || null); return true; });
+ipcMain.handle('shop:hats', (_e, hat) => { if (!hat || hatAllowed(hat, null)) { send('set-hats', hat || null); if (hat) ach('fashion'); } return true; });
 
 ipcMain.on('thing-menu', (_e, { uid, id } = {}) => {
   const item = ITEMS[id];
@@ -728,7 +771,7 @@ ipcMain.on('thing-menu', (_e, { uid, id } = {}) => {
     tpl.push({ type: 'separator' });
     if (lv >= 3) tpl.push({ label: '⭐ Show off a trick', click: () => { playEarn(); send('thing-action', { uid, action: 'trick' }); } });
     tpl.push({ label: '🎩 Hats', submenu: [
-      ...hatsFor(id).map(h => ({ label: h.label, click: () => send('thing-action', { uid, action: `hat:${h.id}` }) })),
+      ...hatsFor(id).map(h => ({ label: h.label, click: () => { send('thing-action', { uid, action: `hat:${h.id}` }); ach('fashion'); } })),
       { type: 'separator' },
       { label: 'Take hat off', click: () => send('thing-action', { uid, action: 'hat-off' }) },
       { label: 'Get more in the Bitty Shop…', click: () => openShopWindow('shop') }
@@ -816,8 +859,10 @@ function adventState() {
     : { day: i.day, open: false }) };
 }
 
+const PLAY_ACH = { party: 'party', conga: 'conga', battle: 'battle', outbreak: 'outbreak', outage: 'server-down', window: 'window-tug' };
 const playSend = what => {
   playEarn(); send('play', what);
+  if (PLAY_ACH[what]) ach(PLAY_ACH[what]);
 };
 
 function buildTrayMenu() {
@@ -948,6 +993,54 @@ function statsCheckIn() {
 const DISCORD_INVITE = 'https://discord.gg/aCHyjABJG7';
 const newId = () => require('crypto').randomBytes(4).toString('hex');
 
+// ---------- achievements ----------
+function ach(id) {
+  const a = achievements.BY_ID[id];
+  if (!a || !wallet) return;
+  settings.achievements = settings.achievements || {};
+  if (settings.achievements[id]) return;
+  settings.achievements[id] = new Date().toISOString();
+  saveSettings();
+  if (Notification.isSupported() && settings.buddyNews !== false) {
+    const n = new Notification({ title: `🏆 Achievement: ${a.name}`, body: a.desc, icon: path.join(__dirname, '..', 'assets', 'tray.png') });
+    n.on('click', () => openShopWindow('achievements'));
+    n.show();
+  }
+  pushCentre();
+  setTimeout(() => pushBucks(true), 3000);     // shows on your profile on the website
+}
+// Achievements that come from adding things up, checked every minute.
+function achTick() {
+  if (!wallet) return;
+  const earned = Object.values(wallet.earned || {}).reduce((a, b) => a + (Number(b) || 0), 0);
+  if (earned >= 100) ach('bucks-100');
+  if (earned >= 1000) ach('bucks-1000');
+  if (earned >= 5000) ach('bucks-5000');
+  const st = wallet.stats || {};
+  if ((st.battles || 0) >= 25) ach('battles-25');
+  if ((st.naps || 0) >= 50) ach('naps-50');
+  if ((st.balls || 0) >= 25) ach('fetch-25');
+  if (PACKS.some(p => p.licensed && !p.testing && p.id !== 'tester' && owns(p.id))) ach('pack-owner');
+  if (Object.keys(ITEMS).filter(itemUnlocked).length >= 50) ach('collector');
+  for (const p of PACKS.filter(x => x.advent && packUnlocked(x))) if ((settings.advent || {})[p.id] >= 25) ach('advent');
+  if (new Date().getHours() === 3 && !settings.hidden && live.some(t => ITEMS[t.id] && ITEMS[t.id].kind === 'pet')) ach('night-owl');
+  const today = bucks.dayKey(new Date());
+  if (settings.lastDay !== today) { settings.lastDay = today; settings.daysUsed = (settings.daysUsed || 0) + 1; saveSettings(); }
+  if (settings.daysUsed >= 7) ach('regular');
+  if (settings.daysUsed >= 30) ach('veteran');
+}
+// What the app tells your account (signed in only), so the website's Buddy Book and profile match the app:
+// the packs unlocked here, claimed event buddies and achievements. Sent with the Buddy Bucks backup.
+function appReport() {
+  return {
+    packs: PACKS.filter(p => packUnlocked(p) && p.id !== 'tester').map(p => p.id),
+    claimed: settings.claimed || [],
+    achievements: settings.achievements || {},
+    version: app.getVersion(),
+    at: new Date().toISOString()
+  };
+}
+
 // ---------- skin buddies ----------
 async function addSkin() {
   if ((settings.skins || []).length >= MAX_SKINS) return { error: `You can have up to ${MAX_SKINS} skin buddies. Remove one first.` };
@@ -969,6 +1062,7 @@ async function addSkin() {
     saveSettings();
     send('add-skin', sk);
     if (live.length < MAX_THINGS) send('spawn', `skins/${sk.id}`);
+    ach('skin');
     return { ok: true, message: `${name} is on your desktop!` };
   } catch (e) { return { error: e.message || 'That picture couldn’t be read.' }; }
 }
@@ -1076,6 +1170,7 @@ ipcMain.handle('friends:do', async (_e, { what, value } = {}) => {
     settings.friends = [...list, code];
     friendCards[code] = cards[code];
     saveSettings();
+    ach('friend-added');
     return { ok: true, message: cards[code] ? `Added! ${cards[code].name} will drop by now and then.` : 'Added! Their buddy will visit once they’ve opened Bitty Buddies 1.4.', state: shopState() };
   }
   if (what === 'remove') { settings.friends = (settings.friends || []).filter(c => c !== v); delete friendCards[v]; saveSettings(); }
@@ -1097,7 +1192,7 @@ function checkEvents() {
   const due = Object.values(ITEMS).filter(i => i.pack.events && i.month === key && !(settings.claimed || []).includes(i.id));
   if (!due.length) return;
   settings.claimed = [...(settings.claimed || []), ...due.map(i => i.id)];
-  saveSettings(); buildTrayMenu();  const it = due[0];
+  saveSettings(); buildTrayMenu(); ach('event-buddy');  const it = due[0];
   if (Notification.isSupported()) {
     const n = new Notification({ title: `🎉 ${it.event} event: meet ${it.name}!`, body: `This month's limited buddy is yours for good. Click to bring ${it.name} out.`, icon: path.join(__dirname, '..', 'assets', 'tray.png') });
     n.on('click', () => openShopWindow('events'));
@@ -1125,6 +1220,7 @@ function eventsState() {
 function discordPerkCheck(member) {
   settings.discordMemberNow = member;
   let changed = false;
+  if (member) ach('discord');
   if (member && !settings.discordPerk) {
     settings.discordPerk = true; changed = true;
     refreshUnlocks();
@@ -1140,6 +1236,7 @@ function discordPerkCheck(member) {
 
 // ---------- streamer window ----------
 function openStream() {
+  ach('streamer');
   if (streamWin) { streamWin.show(); streamWin.focus(); return; }
   streamWin = new BrowserWindow({
     width: 1280, height: 420, minWidth: 480, minHeight: 200, title: 'Bitty Buddies stream window', autoHideMenuBar: true,
@@ -1257,6 +1354,8 @@ app.whenReady().then(() => {
   setTimeout(() => { pushCard(); refreshFriends(); }, 15000);
   setInterval(() => { pushCard(); refreshFriends().then(maybeVisit); }, 15 * 60 * 1000);
   reactions.start(() => settings.reactions !== false && !settings.hidden && !!win, send);
+  setTimeout(achTick, 20000);
+  setInterval(achTick, 60 * 1000);
 
   // Count this PC once per day/week/month it's used (checked hourly so long sessions roll over).
   setTimeout(statsCheckIn, 20000);

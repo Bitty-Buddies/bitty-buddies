@@ -255,6 +255,26 @@
     for (const [icon, text] of stats) { const li = document.createElement('li'); const i = document.createElement('span'); i.setAttribute('aria-hidden', 'true'); i.textContent = icon; li.append(i, ' ', text); ul.appendChild(li); }
     const fresh = !w.updated && !me.other;
     if (fresh) { const li = document.createElement('li'); li.className = 'book-hint'; li.textContent = 'Sign in to the app with this account to back up your buddies here.'; ul.appendChild(li); }
+    // The collection is what's unlocked in the app: it fills in once the app (1.4 or newer) has been opened while signed in.
+    const sync = $('book-sync');
+    sync.hidden = me.synced;
+    sync.textContent = me.other ? `${u.name} hasn't opened the latest Bitty Buddies app yet, so their packs don't show here.` : 'Open the Bitty Buddies app while signed in and your packs show here. Packs only show once they\'re unlocked in the app.';
+    // Achievements, from the app.
+    const A = window.BBAchievements, achGot = (me.app && me.app.achievements) || {};
+    const box = $('book-ach');
+    if (A && me.synced) {
+      const list = A.view(achGot).filter(a => !a.locked || !me.other);
+      const n = Object.keys(achGot).filter(k => A.BY_ID[k]).length;
+      $('book-ach-sum').textContent = `🏆 ${n} of ${A.LIST.length} achievements`;
+      const ol = $('book-ach-list'); ol.textContent = '';
+      for (const a of list) {
+        const li = document.createElement('li'); li.className = a.locked ? 'locked' : '';
+        const i = document.createElement('span'); i.setAttribute('aria-hidden', 'true'); i.textContent = a.icon;
+        const t = document.createElement('div'); const b = document.createElement('b'); b.textContent = a.name; const d = document.createElement('span'); d.textContent = a.at ? `${a.desc} · ${new Date(a.at).toLocaleDateString('en-GB')}` : a.desc;
+        t.append(b, d); li.append(i, t); ol.appendChild(li);
+      }
+      box.hidden = false;
+    } else box.hidden = true;
   }
 
   // ?u=name shows another member's book (from the Members page). Otherwise it's your own.
@@ -268,20 +288,22 @@
   } else if (other) {
     call(`/account/book?u=${encodeURIComponent(other)}`).then(d => {
       const wallet = d.wallet || {};
-      me = { user: d.user, packs: new Set(d.packs || []), owned: new Set(wallet.owned || []), keepBuilds: keepsBuilds(wallet, d.user.created), wallet, other: true };
+      const synced = !!d.appSynced;
+      me = { user: d.user, packs: new Set(synced ? d.packs || [] : []), owned: new Set(wallet.owned || []), keepBuilds: synced && (d.packs || []).includes('builds'), wallet, other: true, synced, app: d.app };
       render();
       showMe();
     }).catch(() => { $('book-out').textContent = 'That member\u2019s Buddy Book isn\u2019t available. They may have hidden themselves from the Members page.'; });
   } else if (token()) {
     Promise.all([call('/account/me'), call('/account/bucks')]).then(([acc, b]) => {
-      const live = (acc.keys || []).filter(k => !k.revoked);
       const wallet = b.wallet || {};
+      const synced = !!(wallet.app && Array.isArray(wallet.app.packs));
+      // Only what the app has unlocked: nothing paid shows until the app has been opened while signed in.
       me = {
         user: acc.user,
-        packs: new Set(live.flatMap(k => k.packs)),
+        packs: new Set(synced ? wallet.app.packs : []),
         owned: new Set(wallet.owned || []),
-        keepBuilds: keepsBuilds(wallet, acc.user.created),
-        wallet
+        keepBuilds: synced && wallet.app.packs.includes('builds'),
+        wallet, synced, app: wallet.app
       };
       render();
       showMe();
