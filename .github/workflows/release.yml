@@ -67,6 +67,8 @@ jobs:
     runs-on: windows-latest
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'   # only ever sign with the certificate set up below
+      VERIFY_UPDATES: 'false'                 # the failsafe default: off unless a trusted certificate is set up
     steps:
       - uses: actions/checkout@v4
         with:
@@ -84,12 +86,28 @@ jobs:
       # never leaves the runner). Self-signed files show "Bitty Buddies" under Properties > Digital Signatures,
       # but Windows doesn't trust them, so the auto-updater's signature check stays off unless the certificate
       # chains to a trusted root (otherwise it would refuse every update).
+      # Failsafe: if anything here goes wrong, the build carries on unsigned (with a warning) instead of failing.
       - name: Set up code signing
         shell: pwsh
+        continue-on-error: true
         env:
           WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
           WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
         run: |
+          # The signing helper is written first, so it's there even if the certificate can't be set up.
+          # It never fails the build: it tries two timestamp servers, then no timestamp, then leaves the file unsigned.
+          @'
+          param([string]$File)
+          if ($env:SIGN_OK -ne 'true') { Write-Output "::warning::Not signing $File (code signing isn't set up for this build)"; exit 0 }
+          foreach ($ts in @('http://timestamp.digicert.com', 'http://timestamp.sectigo.com', '')) {
+            if ($ts) { & $env:SIGNTOOL sign /f $env:CSC_LINK /p $env:CSC_KEY_PASSWORD /fd sha256 /tr $ts /td sha256 /d "Bitty Hub" "$File" }
+            else { & $env:SIGNTOOL sign /f $env:CSC_LINK /p $env:CSC_KEY_PASSWORD /fd sha256 /d "Bitty Hub" "$File" }
+            if ($LASTEXITCODE -eq 0) { if (-not $ts) { Write-Output "::warning::Signed $File without a timestamp" }; exit 0 }
+          }
+          Write-Output "::warning::Couldn't sign $File, so it goes out unsigned"
+          exit 0
+          '@ | Set-Content (Join-Path $env:RUNNER_TEMP 'sign.ps1')
+          try {
           $pfx = Join-Path $env:RUNNER_TEMP 'bitty-signing.pfx'
           if ($env:WIN_CSC_LINK) {
             [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WIN_CSC_LINK))
@@ -118,13 +136,11 @@ jobs:
           "CSC_KEY_PASSWORD=$pw" >> $env:GITHUB_ENV
           "SIGNTOOL=$signtool" >> $env:GITHUB_ENV
           "VERIFY_UPDATES=$($trusted.ToString().ToLower())" >> $env:GITHUB_ENV
-          # Signs a file, with a timestamp so the signature outlasts the certificate (falls back to no timestamp).
-          @'
-          param([string]$File)
-          & $env:SIGNTOOL sign /f $env:CSC_LINK /p $env:CSC_KEY_PASSWORD /fd sha256 /tr http://timestamp.digicert.com /td sha256 /d "Bitty Hub" "$File"
-          if ($LASTEXITCODE) { & $env:SIGNTOOL sign /f $env:CSC_LINK /p $env:CSC_KEY_PASSWORD /fd sha256 /d "Bitty Hub" "$File" }
-          if ($LASTEXITCODE) { throw "Signing $File failed" }
-          '@ | Set-Content (Join-Path $env:RUNNER_TEMP 'sign.ps1')
+          "SIGN_OK=true" >> $env:GITHUB_ENV
+          } catch {
+            Write-Output "::warning::Code signing couldn't be set up ($($_.Exception.Message)). This build goes out unsigned."
+            "SIGN_OK=false" >> $env:GITHUB_ENV
+          }
 
       # The Bitty Buddies Updater: the installer's window without a setup built in. The app ships with it
       # (resources/updater) and opens it to show progress while a downloaded update installs.
@@ -137,19 +153,36 @@ jobs:
           if ($LASTEXITCODE) { throw "updater build failed" }
           New-Item -ItemType Directory -Force build/updater | Out-Null
           Copy-Item "installer/BittyBuddiesInstaller/bin/Updater/Bitty Buddies Updater.exe" "build/updater/Bitty Buddies Updater.exe"
-          & (Join-Path $env:RUNNER_TEMP 'sign.ps1') "build/updater/Bitty Buddies Updater.exe"
+          $sign = Join-Path $env:RUNNER_TEMP 'sign.ps1'; if (Test-Path $sign) { & $sign "build/updater/Bitty Buddies Updater.exe" }
 
       - name: Build and publish a new release
         if: needs.tag.outputs.inplace != 'true' && needs.tag.outputs.test != 'true'
         shell: bash
-        run: npx electron-builder --publish always -c.win.verifyUpdateCodeSignature=$VERIFY_UPDATES
+        run: |
+          # Failsafe: if signing breaks the build, build again unsigned so the release still goes out.
+          eb() { npx electron-builder "$@" -c.win.verifyUpdateCodeSignature=$VERIFY_UPDATES; }
+          if ! eb --publish always; then
+            if [ -n "$CSC_LINK" ]; then
+              echo "::warning::The signed build failed, so this release is built unsigned"
+              unset CSC_LINK CSC_KEY_PASSWORD; VERIFY_UPDATES=false; echo "SIGN_OK=false" >> "$GITHUB_ENV"
+              eb --publish always
+            else exit 1; fi
+          fi
 
       # Test versions go onto the pre-release made above (electron-builder won't publish onto a pre-release).
       - name: Build and upload a test version
         if: needs.tag.outputs.inplace != 'true' && needs.tag.outputs.test == 'true'
         shell: bash
         run: |
-          npx electron-builder --publish never -c.win.verifyUpdateCodeSignature=$VERIFY_UPDATES
+          # Failsafe: if signing breaks the build, build again unsigned so the release still goes out.
+          eb() { npx electron-builder "$@" -c.win.verifyUpdateCodeSignature=$VERIFY_UPDATES; }
+          if ! eb --publish never; then
+            if [ -n "$CSC_LINK" ]; then
+              echo "::warning::The signed build failed, so this release is built unsigned"
+              unset CSC_LINK CSC_KEY_PASSWORD; VERIFY_UPDATES=false; echo "SIGN_OK=false" >> "$GITHUB_ENV"
+              eb --publish never
+            else exit 1; fi
+          fi
           shopt -s nullglob
           files=(dist/*.exe dist/*.blockmap dist/latest*.yml)
           gh release upload "${{ needs.tag.outputs.tag }}" "${files[@]}" --clobber --repo "$GITHUB_REPOSITORY"
@@ -172,15 +205,27 @@ jobs:
           & $msbuild installer/BittyBuddiesInstaller.sln /t:Restore /p:RestorePackagesConfig=true /v:minimal
           & $msbuild installer/BittyBuddiesInstaller.sln /t:Rebuild /p:Configuration=Release "/p:Platform=Any CPU" /m /v:minimal
           Copy-Item "installer/BittyBuddiesInstaller/bin/Release/Bitty Buddies Installer.exe" dist/Bitty-Buddies-Installer.exe
-          & (Join-Path $env:RUNNER_TEMP 'sign.ps1') dist/Bitty-Buddies-Installer.exe
-          Get-AuthenticodeSignature dist/Bitty-Buddies-Installer.exe, dist/Bitty-Buddies-Setup.exe | Format-Table Status, StatusMessage, @{n='Signer';e={$_.SignerCertificate.Subject}}, Path -AutoSize
+          $sign = Join-Path $env:RUNNER_TEMP 'sign.ps1'; if (Test-Path $sign) { & $sign dist/Bitty-Buddies-Installer.exe }
+          foreach ($f in 'dist/Bitty-Buddies-Installer.exe', 'dist/Bitty-Buddies-Setup.exe') {
+            $sig = Get-AuthenticodeSignature $f
+            if ($sig.SignerCertificate) { Write-Host "$f is signed by $($sig.SignerCertificate.Subject) ($($sig.Status))" }
+            else { Write-Output "::warning::$f went out unsigned" }
+          }
           gh release upload "${{ needs.tag.outputs.tag }}" dist/Bitty-Buddies-Installer.exe --clobber --repo "$env:GITHUB_REPOSITORY"
 
       - name: Build and replace the existing release's downloads
         if: needs.tag.outputs.inplace == 'true'
         shell: bash
         run: |
-          npx electron-builder --publish never -c.win.verifyUpdateCodeSignature=$VERIFY_UPDATES
+          # Failsafe: if signing breaks the build, build again unsigned so the release still goes out.
+          eb() { npx electron-builder "$@" -c.win.verifyUpdateCodeSignature=$VERIFY_UPDATES; }
+          if ! eb --publish never; then
+            if [ -n "$CSC_LINK" ]; then
+              echo "::warning::The signed build failed, so this release is built unsigned"
+              unset CSC_LINK CSC_KEY_PASSWORD; VERIFY_UPDATES=false; echo "SIGN_OK=false" >> "$GITHUB_ENV"
+              eb --publish never
+            else exit 1; fi
+          fi
           shopt -s nullglob
           files=(dist/*.exe dist/*.blockmap dist/latest*.yml)
           ls -l "${files[@]}"
