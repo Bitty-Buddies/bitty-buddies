@@ -7,11 +7,11 @@ using System.Windows;
 // General Information about an assembly is controlled through the following
 // set of attributes. Change these attribute values to modify the information
 // associated with an assembly.
-[assembly: AssemblyTitle("Bitty Buddies Installer")]
-[assembly: AssemblyDescription("Installs Bitty Buddies, the desktop pets app. Based on Notorious Installer by Meap (MIT licence).")]
+[assembly: AssemblyTitle("Bitty Hub Installer")]
+[assembly: AssemblyDescription("Installs Bitty Hub, the home of Bitty Buddies. Based on Notorious Installer by Meap (MIT licence).")]
 [assembly: AssemblyConfiguration("")]
 [assembly: AssemblyCompany("Bitty Buddies")]
-[assembly: AssemblyProduct("Bitty Buddies Installer")]
+[assembly: AssemblyProduct("Bitty Hub")]
 [assembly: AssemblyCopyright("Copyright © 2021 Meap (installer), © 2026 Bitty Buddies")]
 [assembly: AssemblyTrademark("")]
 [assembly: AssemblyCulture("")]
