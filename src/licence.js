@@ -57,6 +57,7 @@ function addKey(entry) {
 }
 let revokedCache = [];
 let removedCache = {};   // key id -> packs taken off that key
+let heldCache = [];      // key ids on hold on this PC (the key's device limit is reached, or the PC is blocked for it)
 
 function load() {
   keys = [];
@@ -64,6 +65,7 @@ function load() {
     const data = JSON.parse(fs.readFileSync(licenceFile(), 'utf8'));
     revokedCache = Array.isArray(data.revokedCache) ? data.revokedCache : [];
     removedCache = data.removedCache && typeof data.removedCache === 'object' ? data.removedCache : {};
+    heldCache = Array.isArray(data.heldCache) ? data.heldCache.map(String) : [];
     const raw = Array.isArray(data.keys) ? data.keys : data.key ? [data.key] : [];
     for (const key of raw) {
       const v = verify(key);
@@ -73,7 +75,7 @@ function load() {
 }
 
 function save() {
-  fs.writeFileSync(licenceFile(), JSON.stringify({ keys: keys.map(k => k.key), revokedCache, removedCache }), { mode: 0o600 });
+  fs.writeFileSync(licenceFile(), JSON.stringify({ keys: keys.map(k => k.key), revokedCache, removedCache, heldCache }), { mode: 0o600 });
 }
 
 async function getList(url, headers) {
@@ -98,7 +100,7 @@ async function fetchRevoked() {
 }
 
 // Live keys, each with only the packs it still unlocks.
-const live = () => keys.filter(k => !revokedCache.includes(k.id))
+const live = () => keys.filter(k => !revokedCache.includes(k.id) && !heldCache.includes(k.id))
   .map(k => ({ ...k, packs: k.packs.filter(p => !(removedCache[k.id] || []).includes(p)) }))
   .filter(k => k.packs.length);
 const fingerprint = () => live().map(k => k.id + ':' + k.packs.join(',')).join(';');
@@ -106,6 +108,16 @@ const take = r => { revokedCache = r.revoked; removedCache = r.removed; };
 
 module.exports = {
   load,
+  // Every key id on this PC, held or not (for the device check).
+  ids: () => keys.map(k => k.id),
+  held: () => keys.filter(k => heldCache.includes(k.id)).map(k => ({ id: k.id, packs: k.packs })),
+  // The server says which keys are on hold on this PC. Returns true if that changed what's unlocked.
+  setHeld(list) {
+    const next = (Array.isArray(list) ? list : []).map(String).filter(id => keys.some(k => k.id === id)).sort();
+    if (next.join(',') === [...heldCache].sort().join(',')) return false;
+    const before = fingerprint(); heldCache = next; save();
+    return fingerprint() !== before;
+  },
   configured: () => !!publicKey,
   status: () => ({ active: live().length > 0, packs: [...new Set(live().flatMap(k => k.packs))], keys: live().map(k => ({ id: k.id, packs: k.packs })) }),
   isUnlocked: packId => live().some(k => k.packs.includes(packId)),

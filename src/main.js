@@ -311,6 +311,7 @@ ipcMain.handle('licence:activate', async (_e, key) => {
   try {
     const packs = await licence.activate(key);
     refreshUnlocks();
+    deviceCheck().then(applyDevice);
     const names = packs.map(id => (PACKS.find(p => p.id === id) || {}).name || id);
     return { ...licenceStatus(), unlocked: names.join(' and ') };
   }
@@ -331,6 +332,7 @@ ipcMain.handle('licence:redeem', async (_e, raw) => {
   try {
     const packs = await licence.activate(d.key);
     refreshUnlocks();
+    deviceCheck().then(applyDevice);
     const names = packs.map(id => (PACKS.find(p => p.id === id) || {}).name || id);
     return { ...licenceStatus(), unlocked: names.join(' and ') };
   } catch (e) {
@@ -431,7 +433,7 @@ function openSignInWindow() {
     done = true;
     if (account && account.token !== m[1]) signOutRemote(account.token);
     account = { token: m[1], username: '' };
-    syncAccount({ announce: true }).finally(() => setTimeout(() => signInWin && !signInWin.isDestroyed() && signInWin.close(), 400));
+    syncAccount({ announce: true }).then(() => deviceCheck().then(applyDevice)).finally(() => setTimeout(() => signInWin && !signInWin.isDestroyed() && signInWin.close(), 400));
   };
   const wc = signInWin.webContents;
   wc.on('will-redirect', (_e, url) => check(url));
@@ -1608,10 +1610,71 @@ app.on('web-contents-created', (_e, wc) => {
   wc.session.setPermissionCheckHandler(() => false);
 });
 
+// ---------- device lock (HWID) ----------
+// Accounts and licence keys are locked to the computers they're used on (2 each). A new computer over the limit
+// waits until the team approves it, after the owner opens a Key help ticket on the Discord. The team can
+// also block a computer completely (Admin Tool > Devices), e.g. one that's been reported as a work computer.
+const device = require('./device');
+let lastDevice = null;
+const TICKET_URL = 'https://discord.com/channels/1570126208270860429/1570128257305542747';   // 🔑 Key help tickets
+async function deviceCheck({ work = null, timeout = 10000 } = {}) {
+  if (!ACCOUNT_API) return null;
+  try {
+    const hw = await device.hwid(app.getPath('userData'));
+    const res = await net.fetch(`${ACCOUNT_API}/device/check`, {
+      method: 'POST', signal: AbortSignal.timeout(timeout),
+      headers: { 'content-type': 'application/json', ...(account ? { authorization: `Bearer ${account.token}` } : {}) },
+      body: JSON.stringify({ hwid: hw, ver: app.getVersion(), keys: licence.ids(), name: require('os').hostname().slice(0, 40), work })
+    });
+    const d = await res.json().catch(() => null);
+    if (!res.ok || !d) return null;
+    lastDevice = d;
+    return d;
+  } catch { return null; }   // offline: keep the last answer
+}
+function blockedDialog(reason) {
+  dialog.showMessageBoxSync({ type: 'error', title: 'Bitty Hub', noLink: true, message: 'This computer has been blocked from using Bitty Hub',
+    detail: `${reason || 'The Bitty Buddies team has blocked this computer.'}\n\nIf you think this is a mistake, open a Help ticket on the Bitty Buddies Discord.`, buttons: ['Close'] });
+}
+// Act on the server's answer. Returns true if this computer is blocked (and the app is closing).
+function applyDevice(d) {
+  if (!d) return false;
+  if (d.blocked) {
+    settings.deviceBlock = { reason: d.reason || '', at: Date.now() }; saveSettings();
+    blockedDialog(d.reason); app.quit(); return true;
+  }
+  if (settings.deviceBlock) { delete settings.deviceBlock; saveSettings(); }
+  if (account && (d.account === 'pending' || d.account === 'blocked')) {
+    signOutRemote(account.token); account = null; saveAccount(); buildTrayMenu();
+    const n = d.limits && d.limits.account || 2;
+    dialog.showMessageBox({ type: 'warning', title: 'Bitty Hub', message: d.account === 'blocked' ? 'Your account is blocked on this computer' : 'Your account is already on too many computers',
+      detail: d.account === 'blocked' ? 'The Bitty Buddies team has blocked your account on this computer. If you think it’s a mistake, open a Key help ticket on the Discord.'
+        : `Each Bitty Buddies account works on up to ${n} computers, and yours is already on ${n}. To use it on this one too, open a Key help ticket on the Discord and the team will sort it out. Then sign in again.`,
+      buttons: ['Open a ticket', 'OK'], defaultId: 0, cancelId: 1 }).then(r => { if (r.response === 0) shell.openExternal(TICKET_URL); });
+  }
+  const wasHeld = licence.held().map(k => k.id);
+  if (licence.setHeld(d.held || [])) {
+    refreshUnlocks();
+    const nowHeld = licence.held(), newly = nowHeld.filter(k => !wasHeld.includes(k.id));
+    if (newly.length) dialog.showMessageBox({ type: 'warning', title: 'Bitty Hub', message: 'A licence key is paused on this computer',
+      detail: `Each licence key works on up to ${d.limits && d.limits.key || 2} computers, and this one is already in use on that many (or the team has paused it here). Its packs are paused on this computer. To use it here too, open a Key help ticket on the Discord.`,
+      buttons: ['Open a ticket', 'OK'], defaultId: 0, cancelId: 1 }).then(r => { if (r.response === 0) shell.openExternal(TICKET_URL); });
+  }
+  return false;
+}
+// At start-up: check in (briefly). Offline, a computer that was blocked stays blocked.
+async function deviceGate() {
+  const d = await deviceCheck({ timeout: 6000 });
+  if (d) return applyDevice(d);
+  if (settings.deviceBlock) { blockedDialog(settings.deviceBlock.reason); app.quit(); return true; }
+  return false;
+}
+
 // Work and school computers: Bitty Hub doesn't run (it's for personal computers).
 async function blockWorkPc() {
   const r = await require('./workpc').check();
   if (!r.company) return false;
+  await deviceCheck({ work: r.why, timeout: 4000 });     // lets the team see (and block) it in the Admin Tool
   const uninstaller = path.join(path.dirname(process.execPath), 'Uninstall Bitty Hub.exe');
   const canUninstall = app.isPackaged && fs.existsSync(uninstaller);
   const choice = dialog.showMessageBoxSync({
@@ -1630,6 +1693,7 @@ app.whenReady().then(async () => {
   loadSettings();
   licence.load();
   loadAccount();
+  if (await deviceGate()) return;
   createWindow();
   createTray();
   setupUpdates();
@@ -1643,6 +1707,8 @@ app.whenReady().then(async () => {
   // Bitty Hub is the app's front door. Starting with Windows stays quiet: just the buddies and the tray.
   if (!LAUNCHED_AT_LOGIN) setTimeout(() => openHub(), 1200);
 
+  // Device lock: check in every 3 hours.
+  setInterval(() => deviceCheck().then(applyDevice), 3 * 60 * 60 * 1000);
   // Check the revoke list now and every 30 minutes; revoked packs lock and restored ones unlock again.
   const recheck = () => licence.revalidate().then(result => { if (result === 'changed') refreshUnlocks(); });
   recheck();

@@ -90,6 +90,23 @@
     for (const id of u.shownBadges || []) { const b = (data.badges || []).find(x => x.id === id); if (b) pb.appendChild(BBBadge(b)); }
     $('show-me').checked = !u.hidden;
 
+    const devs = data.devices || [], dl = $('dev-list');
+    dl.textContent = '';
+    $('dev-limit').textContent = data.deviceLimit || 2;
+    $('no-devices').hidden = devs.length > 0;
+    const DST = { ok: 'Allowed', pending: 'Waiting for a ticket', blocked: 'Blocked' };
+    for (const d of devs) {
+      const li = document.createElement('li');
+      li.className = 'key-item' + (d.status === 'ok' ? '' : ' revoked');
+      const top = document.createElement('div'); top.className = 'key-top';
+      const name = document.createElement('strong'); name.textContent = `💻 ${d.name}`;
+      const st = document.createElement('span'); st.className = 'key-state'; st.textContent = DST[d.status] || d.status;
+      top.append(name, st);
+      const when = document.createElement('p'); when.className = 'note';
+      when.textContent = `Added ${new Date(d.first).toLocaleDateString()} · last used ${new Date(d.last).toLocaleDateString()}`;
+      li.append(top, when); dl.appendChild(li);
+    }
+
     const list = $('keys');
     list.textContent = '';
     $('no-keys').hidden = data.keys.length > 0;
