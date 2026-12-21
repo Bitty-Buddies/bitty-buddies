@@ -4,3 +4,7 @@ preview.png
 .DS_Store
 *.private.pem
 *.pem.bak
+
+# code-signing certificate (never commit)
+*.pfx
+bitty-buddies-signing.*

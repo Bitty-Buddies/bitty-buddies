@@ -79,6 +79,53 @@ jobs:
 
       - run: npm ci
 
+      # Code signing. With the repo secrets WIN_CSC_LINK (the .pfx, base64) and WIN_CSC_KEY_PASSWORD it uses that
+      # certificate; without them it makes a self-signed "Bitty Buddies" certificate just for this build (the key
+      # never leaves the runner). Self-signed files show "Bitty Buddies" under Properties > Digital Signatures,
+      # but Windows doesn't trust them, so the auto-updater's signature check stays off unless the certificate
+      # chains to a trusted root (otherwise it would refuse every update).
+      - name: Set up code signing
+        shell: pwsh
+        env:
+          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+        run: |
+          $pfx = Join-Path $env:RUNNER_TEMP 'bitty-signing.pfx'
+          if ($env:WIN_CSC_LINK) {
+            [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WIN_CSC_LINK))
+            $pw = $env:WIN_CSC_KEY_PASSWORD
+            Write-Host "Signing with the certificate from the repo secrets"
+          } else {
+            $pw = [guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N')
+            $rsa = [Security.Cryptography.RSA]::Create(3072)
+            $req = [Security.Cryptography.X509Certificates.CertificateRequest]::new('CN=Bitty Buddies, O=Bitty Buddies, C=GB', $rsa, [Security.Cryptography.HashAlgorithmName]::SHA256, [Security.Cryptography.RSASignaturePadding]::Pkcs1)
+            $eku = [Security.Cryptography.OidCollection]::new(); [void]$eku.Add([Security.Cryptography.Oid]::new('1.3.6.1.5.5.7.3.3'))   # code signing
+            $req.CertificateExtensions.Add([Security.Cryptography.X509Certificates.X509EnhancedKeyUsageExtension]::new($eku, $false))
+            $req.CertificateExtensions.Add([Security.Cryptography.X509Certificates.X509KeyUsageExtension]::new([Security.Cryptography.X509Certificates.X509KeyUsageFlags]::DigitalSignature, $true))
+            $c = $req.CreateSelfSigned([DateTimeOffset]::Now.AddDays(-1), [DateTimeOffset]::Now.AddYears(3))
+            [IO.File]::WriteAllBytes($pfx, $c.Export([Security.Cryptography.X509Certificates.X509ContentType]::Pfx, $pw))
+            Write-Host "Signing with a self-signed Bitty Buddies certificate"
+          }
+          Write-Output "::add-mask::$pw"
+          $cert = New-Object Security.Cryptography.X509Certificates.X509Certificate2($pfx, $pw)
+          $chain = New-Object Security.Cryptography.X509Certificates.X509Chain
+          $chain.ChainPolicy.RevocationMode = 'NoCheck'
+          $trusted = $chain.Build($cert)
+          Write-Host "Certificate: $($cert.Subject), trusted by Windows: $trusted"
+          $signtool = (Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName -Descending | Select-Object -First 1).FullName
+          if (-not $signtool) { throw "signtool.exe not found" }
+          "CSC_LINK=$pfx" >> $env:GITHUB_ENV
+          "CSC_KEY_PASSWORD=$pw" >> $env:GITHUB_ENV
+          "SIGNTOOL=$signtool" >> $env:GITHUB_ENV
+          "VERIFY_UPDATES=$($trusted.ToString().ToLower())" >> $env:GITHUB_ENV
+          # Signs a file, with a timestamp so the signature outlasts the certificate (falls back to no timestamp).
+          @'
+          param([string]$File)
+          & $env:SIGNTOOL sign /f $env:CSC_LINK /p $env:CSC_KEY_PASSWORD /fd sha256 /tr http://timestamp.digicert.com /td sha256 /d "Bitty Hub" "$File"
+          if ($LASTEXITCODE) { & $env:SIGNTOOL sign /f $env:CSC_LINK /p $env:CSC_KEY_PASSWORD /fd sha256 /d "Bitty Hub" "$File" }
+          if ($LASTEXITCODE) { throw "Signing $File failed" }
+          '@ | Set-Content (Join-Path $env:RUNNER_TEMP 'sign.ps1')
+
       # The Bitty Buddies Updater: the installer's window without a setup built in. The app ships with it
       # (resources/updater) and opens it to show progress while a downloaded update installs.
       - name: Build the updater window
@@ -90,17 +137,19 @@ jobs:
           if ($LASTEXITCODE) { throw "updater build failed" }
           New-Item -ItemType Directory -Force build/updater | Out-Null
           Copy-Item "installer/BittyBuddiesInstaller/bin/Updater/Bitty Buddies Updater.exe" "build/updater/Bitty Buddies Updater.exe"
+          & (Join-Path $env:RUNNER_TEMP 'sign.ps1') "build/updater/Bitty Buddies Updater.exe"
 
       - name: Build and publish a new release
         if: needs.tag.outputs.inplace != 'true' && needs.tag.outputs.test != 'true'
-        run: npx electron-builder --publish always
+        shell: bash
+        run: npx electron-builder --publish always -c.win.verifyUpdateCodeSignature=$VERIFY_UPDATES
 
       # Test versions go onto the pre-release made above (electron-builder won't publish onto a pre-release).
       - name: Build and upload a test version
         if: needs.tag.outputs.inplace != 'true' && needs.tag.outputs.test == 'true'
         shell: bash
         run: |
-          npx electron-builder --publish never
+          npx electron-builder --publish never -c.win.verifyUpdateCodeSignature=$VERIFY_UPDATES
           shopt -s nullglob
           files=(dist/*.exe dist/*.blockmap dist/latest*.yml)
           gh release upload "${{ needs.tag.outputs.tag }}" "${files[@]}" --clobber --repo "$GITHUB_REPOSITORY"
@@ -123,13 +172,15 @@ jobs:
           & $msbuild installer/BittyBuddiesInstaller.sln /t:Restore /p:RestorePackagesConfig=true /v:minimal
           & $msbuild installer/BittyBuddiesInstaller.sln /t:Rebuild /p:Configuration=Release "/p:Platform=Any CPU" /m /v:minimal
           Copy-Item "installer/BittyBuddiesInstaller/bin/Release/Bitty Buddies Installer.exe" dist/Bitty-Buddies-Installer.exe
+          & (Join-Path $env:RUNNER_TEMP 'sign.ps1') dist/Bitty-Buddies-Installer.exe
+          Get-AuthenticodeSignature dist/Bitty-Buddies-Installer.exe, dist/Bitty-Buddies-Setup.exe | Format-Table Status, StatusMessage, @{n='Signer';e={$_.SignerCertificate.Subject}}, Path -AutoSize
           gh release upload "${{ needs.tag.outputs.tag }}" dist/Bitty-Buddies-Installer.exe --clobber --repo "$env:GITHUB_REPOSITORY"
 
       - name: Build and replace the existing release's downloads
         if: needs.tag.outputs.inplace == 'true'
         shell: bash
         run: |
-          npx electron-builder --publish never
+          npx electron-builder --publish never -c.win.verifyUpdateCodeSignature=$VERIFY_UPDATES
           shopt -s nullglob
           files=(dist/*.exe dist/*.blockmap dist/latest*.yml)
           ls -l "${files[@]}"
