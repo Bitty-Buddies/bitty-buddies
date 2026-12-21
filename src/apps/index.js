@@ -92,7 +92,7 @@ module.exports = function setupApps(ctx) {
     return r;
   }
   function placeFarm(h) {
-    const wa = screen.getPrimaryDisplay().workArea, w = 780;
+    const wa = (ctx.homeDisplay ? ctx.homeDisplay() : screen.getPrimaryDisplay()).workArea, w = 780;
     return { x: wa.x + wa.width - w - 16, y: wa.y + wa.height - h - 8, width: w, height: h };
   }
   function openFarm() {

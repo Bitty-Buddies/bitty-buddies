@@ -14,6 +14,7 @@
   const REG = {};            // "pack/item" -> definition
   let things = [];
   let scale = 4, hidden = false, ready = false, uidSeq = 1, mischief = true, gore = false;
+  let edges = { left: false, right: false };   // another screen beside this one (Bitty Buddies on every screen)
   let ignoring = true, drag = null, clock = 0, windowGrab = false;
   const particles = [], battles = [], treats = [], frames = new Map(), splats = [];
   let ball = null, partyUntil = 0, conga = null;
@@ -518,6 +519,12 @@
 
       if (S === 'walk') {
         this.x += this.dir * this.walkSpeed() * dt;
+        // Another screen beside this one? Sometimes walk on across to it.
+        if (!STREAM && !this.visitor && ((this.x <= 0 && edges.left) || (this.x >= maxX && edges.right)) && !this.crossCheck) {
+          this.crossCheck = true;
+          if (Math.random() < 0.6) return crossOver(this, this.x <= 0 ? -1 : 1);
+        }
+        if (this.x > 0 && this.x < maxX) this.crossCheck = false;
         if (this.x <= 0) { this.x = 0; this.dir = 1; } else if (this.x >= maxX) { this.x = maxX; this.dir = -1; }
       } else if (S === 'toWall') {
         this.x += this.dir * this.walkSpeed() * 1.6 * dt;
@@ -1156,6 +1163,12 @@
       }
   }
 
+  // Hand a buddy over to the screen next door (the app passes it on, or sends it back if there's none).
+  function crossOver(t, side) {
+    things = things.filter(x => x !== t);
+    api.cross({ id: t.id, hat: t.hat || null, zombie: !!t.infected, side });
+    report();
+  }
   function report() {
     if (STREAM) return;                         // the stream window copies the desktop; it never saves
     api.thingsChanged(things.filter(t => !t.visitor).map(t => t.isBuild
@@ -1553,6 +1566,8 @@
     if (d.stream) { document.documentElement.style.background = document.body.style.background = d.streamBg || '#00FF00'; document.title = 'Bitty Buddies stream window'; }
     mischief = d.mischief !== false;
     gore = !!d.gore;
+    if (d.uidBase) uidSeq = d.uidBase;
+    edges = d.edges || edges;
     windowGrab = !!d.windowGrab;
     await loadPacks(d.packFiles || []);
     resize();
@@ -1565,6 +1580,19 @@
   api.on('spawn', id => {
     if (!ready || !REG[id] || things.length >= MAX_THINGS) return;
     things.push(new Thing(id));
+    if (hidden) setHidden(false);
+    report();
+  });
+  api.on('edges', e => { if (e) edges = e; });
+  // A buddy walking in from the screen next door: it appears at that edge and keeps walking.
+  api.on('arrive', a => {
+    if (!ready || !a || !REG[a.id]) return;
+    const t = new Thing(a.id, { hat: a.hat, zombie: a.zombie });
+    if (t.isBuild) return;
+    const fromRight = a.side < 0;                 // it walked off the left of the other screen, so it comes in on our right
+    t.x = fromRight ? W() - t.wpx() : 0; t.y = H(); t.dir = fromRight ? -1 : 1;
+    t.set('walk', rand(3, 6)); t.crossCheck = true;
+    things.push(t);
     if (hidden) setHidden(false);
     report();
   });

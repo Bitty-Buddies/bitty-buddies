@@ -490,6 +490,8 @@
       group('Your screen', [
         sw('hidden', s.hidden, 'Hide everyone', 'Clear the screen without removing anyone'),
         pickRow('scale', 'Size', 'How big buddies are', s.sizes, s.scale),
+        (s.screenList || []).length > 1 ? pickRow('screens', 'Screens', 'Keep your buddies on one screen, or let them walk between all your screens', [['Home screen only', 'home'], ['All screens', 'all']], s.screens) : null,
+        (s.screenList || []).length > 1 ? pickRow('homeScreen', 'Home screen', 'Where your buddies live and new ones arrive. Bitty Farm sits here too. "Main" is the screen Windows uses as its main display', s.screenList.map(x => [`${x.label} · ${x.size}`, x.key]), s.homeScreen) : null,
         sw('buddyNews', s.buddyNews, 'Buddy news', 'A note when a buddy becomes a better friend'),
         C().advent ? sw('adventPopup', s.adventPopup, 'Advent calendar pop-up', 'Open the calendar and send out the new buddy when a door opens') : null
       ]),

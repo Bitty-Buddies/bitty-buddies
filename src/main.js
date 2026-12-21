@@ -97,19 +97,38 @@ function saveSettings() {
   try { fs.writeFileSync(settingsFile(), JSON.stringify(settings, null, 2)); } catch (e) { console.error(e); }
 }
 
-// ---------- overlay window ----------
-let win = null;
+// ---------- overlay windows (one per screen) ----------
+// Buddies live on a "home" screen (Windows' main screen unless you pick another), or on every screen,
+// walking from one to the next. Each screen gets its own see-through window, which copes far better with
+// screens at different sizes and scaling than one giant window would.
+let win = null;                       // the home screen's overlay: spawns, visits and menus go here
+const overlays = new Map();           // screen key -> overlay window
 let tray = null;
-
-function fitToScreen() {
-  if (!win) return;
-  win.setBounds(screen.getPrimaryDisplay().workArea);
+const screenKey = d => `${d.bounds.x},${d.bounds.y}`;           // where the screen sits: survives resolution changes
+const screensSorted = () => screen.getAllDisplays().sort((a, b) => a.bounds.x - b.bounds.x || a.bounds.y - b.bounds.y);
+function homeDisplay() { return screen.getAllDisplays().find(d => screenKey(d) === settings.homeScreen) || screen.getPrimaryDisplay(); }
+const homeKey = () => screenKey(homeDisplay());
+function wantedDisplays() { return settings.screens === 'all' ? screen.getAllDisplays() : [homeDisplay()]; }
+function keyOfSender(e) { for (const [k, w] of overlays) if (!w.isDestroyed() && w.webContents === e.sender) return k; return null; }
+// The screen touching this one on the left or right (with enough height side by side to walk across).
+function neighbourKey(key, side) {
+  if (settings.screens !== 'all') return null;
+  const all = screen.getAllDisplays(), me = all.find(d => screenKey(d) === key); if (!me) return null;
+  const b = me.bounds;
+  const hit = all.find(o => o.id !== me.id && Math.min(b.y + b.height, o.bounds.y + o.bounds.height) - Math.max(b.y, o.bounds.y) > 100 &&
+    (side < 0 ? Math.abs(o.bounds.x + o.bounds.width - b.x) <= 4 : Math.abs(b.x + b.width - o.bounds.x) <= 4));
+  return hit ? screenKey(hit) : null;
 }
+function screensForSettings() {
+  const prim = screen.getPrimaryDisplay().id;
+  return screensSorted().map((d, i) => ({ key: screenKey(d), label: `Screen ${i + 1}${d.id === prim ? ' (main)' : ''}`, size: `${d.size.width}×${d.size.height}` }));
+}
+const eachOverlay = fn => { for (const [k, w] of overlays) if (!w.isDestroyed()) fn(w, k); };
 
-function createWindow() {
-  const { workArea } = screen.getPrimaryDisplay();
-  win = new BrowserWindow({
-    ...workArea,
+function createOverlay(display) {
+  const key = screenKey(display);
+  const o = new BrowserWindow({
+    ...display.workArea,
     transparent: true,
     frame: false,
     resizable: false,
@@ -131,39 +150,64 @@ function createWindow() {
       backgroundThrottling: false
     }
   });
-  win.setAlwaysOnTop(true, 'screen-saver');
-  win.setIgnoreMouseEvents(true, { forward: true });
-  win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
-  win.webContents.on('did-finish-load', () => {
-    send('init', initData());
-    sendFriends();
-    win.showInactive();
+  o.setAlwaysOnTop(true, 'screen-saver');
+  o.setIgnoreMouseEvents(true, { forward: true });
+  o.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  o.webContents.on('did-finish-load', () => {
+    if (o.isDestroyed()) return;
+    o.webContents.send('init', initData(key));
+    if (key === homeKey()) sendFriends();
+    o.showInactive();
   });
-  win.on('closed', () => { win = null; });
+  o.on('closed', () => { if (overlays.get(key) === o) overlays.delete(key); liveByKey.delete(key); if (win === o) win = overlays.get(homeKey()) || null; });
+  overlays.set(key, o);
+  return o;
+}
+// Open, close or move overlays to match the screens and the setting. Buddies on a screen that's gone go home.
+function syncOverlays({ reload = false } = {}) {
+  const want = wantedDisplays(), keys = new Set(want.map(screenKey));
+  let moved = false;
+  for (const t of settings.things) if (t.d && !keys.has(t.d)) { delete t.d; moved = true; }
+  if (moved) saveSettings();
+  for (const [k, w] of [...overlays]) if (!keys.has(k)) { overlays.delete(k); liveByKey.delete(k); if (!w.isDestroyed()) w.destroy(); reload = true; }
+  for (const d of want) {
+    const k = screenKey(d), w = overlays.get(k);
+    if (!w || w.isDestroyed()) createOverlay(d);
+    else { w.setBounds(d.workArea); if (reload) w.reload(); }
+  }
+  win = overlays.get(homeKey()) || null;
+  for (const [k, w] of overlays) if (!w.isDestroyed() && !w.webContents.isLoading()) w.webContents.send('edges', { left: !!neighbourKey(k, -1), right: !!neighbourKey(k, 1) });
+}
+function reloadOverlays() { eachOverlay(w => w.reload()); }
+let screensT = null;
+const screensChanged = () => { clearTimeout(screensT); screensT = setTimeout(() => syncOverlays({ reload: true }), 800); };
 
+function createWindow() {
+  syncOverlays();
   // Windows doesn't always forward mouse movement to a click-through window, which meant
   // the overlay never noticed the pointer over a pet and clicks went straight through.
-  // So we also tell the overlay where the cursor is, and it switches clicks on over a pet.
+  // So we also tell each overlay where the cursor is, and it switches clicks on over a pet.
   let lastCursor = '';
   setInterval(() => {
-    if (!win || win.isDestroyed() || !win.isVisible()) return;
     const p = screen.getCursorScreenPoint();
-    const b = win.getBounds();
     const key = `${p.x},${p.y}`;
     if (key === lastCursor) return;
     lastCursor = key;
-    send('cursor', { x: p.x - b.x, y: p.y - b.y });
+    eachOverlay(w => { if (!w.isVisible()) return; const b = w.getBounds(); w.webContents.send('cursor', { x: p.x - b.x, y: p.y - b.y }); });
   }, 33);
-
-  screen.on('display-metrics-changed', fitToScreen);
-  screen.on('display-added', fitToScreen);
-  screen.on('display-removed', fitToScreen);
+  screen.on('display-metrics-changed', () => { eachOverlay((w, k) => { const d = screen.getAllDisplays().find(x => screenKey(x) === k); if (d) w.setBounds(d.workArea); }); screensChanged(); });
+  screen.on('display-added', screensChanged);
+  screen.on('display-removed', screensChanged);
 }
 
-function initData() {
+function initData(key = homeKey()) {
+  const home = homeKey(), live = new Set(overlays.keys());
+  const idx = Math.max(0, screensSorted().findIndex(d => screenKey(d) === key));
   return {
     packFiles: unlockedPackFiles(),
-    things: settings.things.filter(t => itemUnlocked(t.id)),
+    things: settings.things.filter(t => itemUnlocked(t.id) && ((t.d && live.has(t.d)) ? t.d : home) === key),
+    uidBase: idx * 100000 + 1,                  // buddy numbers never clash between screens
+    edges: { left: !!neighbourKey(key, -1), right: !!neighbourKey(key, 1) },
     skins: settings.skins,
     scale: settings.scale,
     hidden: settings.hidden,
@@ -178,42 +222,60 @@ function initData() {
 let streamWin = null;
 const STREAM_MIRROR = new Set(['play', 'visit', 'react', 'spawn', 'set-hats', 'clear', 'add-skin', 'remove-skin', 'set-snow', 'set-friends']);
 const fromStream = e => !!(streamWin && !streamWin.isDestroyed() && e && e.sender === streamWin.webContents);
+const HOME_ONLY = new Set(['spawn', 'visit', 'bucks-drop', 'bucks-gift']);
 function send(channel, data) {
-  if (win && !win.isDestroyed()) win.webContents.send(channel, data);
+  if (HOME_ONLY.has(channel)) { if (win && !win.isDestroyed()) win.webContents.send(channel, data); }
+  else eachOverlay(w => w.webContents.send(channel, data));
   if (streamWin && !streamWin.isDestroyed() && STREAM_MIRROR.has(channel)) streamWin.webContents.send(channel, data);
 }
 
 // ---------- IPC from the overlay ----------
 ipcMain.on('set-ignore', (_e, ignore) => {
-  if (!win || fromStream(_e)) return;
-  if (ignore) win.setIgnoreMouseEvents(true, { forward: true });
-  else win.setIgnoreMouseEvents(false);
+  if (fromStream(_e)) return;
+  const w = overlays.get(keyOfSender(_e)); if (!w) return;
+  if (ignore) w.setIgnoreMouseEvents(true, { forward: true });
+  else w.setIgnoreMouseEvents(false);
+});
+// A buddy walked off the edge of one screen: it walks on at the edge of the next one.
+ipcMain.on('cross', (_e, t = {}) => {
+  const from = keyOfSender(_e); if (!from || !t.id || !ITEMS[t.id]) return;
+  const side = t.side < 0 ? -1 : 1, to = neighbourKey(from, side), target = to && overlays.get(to);
+  const ok = target && !target.isDestroyed();
+  const arrive = { id: t.id, hat: t.hat || null, zombie: !!t.zombie, side: ok ? side : -side };
+  (ok ? target : overlays.get(from)).webContents.send('arrive', arrive);
 });
 
 // Mischief: pets can grab the window you're using and tug it along a bit.
-ipcMain.handle('grab-window', e => (win && settings.mischief && !fromStream(e) ? windows.pickWindow(win.getBounds(), [process.pid]) : null));
+ipcMain.handle('grab-window', e => { const w = overlays.get(keyOfSender(e)); return w && settings.mischief && !fromStream(e) ? windows.pickWindow(w.getBounds(), [process.pid]) : null; });
 ipcMain.handle('move-window', (_e, dx) => (fromStream(_e) ? false : windows.moveWindow(Number(dx) || 0)));
 ipcMain.on('release-window', e => { if (!fromStream(e)) windows.release(); });
 
 ipcMain.on('things-changed', (_e, things) => {
   if (!Array.isArray(things) || fromStream(_e)) return;
+  const kx = keyOfSender(_e); if (!kx) return;
+  // Each screen saves its own buddies (tagged with the screen); the rest stay as they were.
+  const home = homeKey(), mine = t => ((t.d && overlays.has(t.d)) ? t.d : home) === kx;
+  const others = settings.things.filter(t => !mine(t));
   // The overlay only knows about unlocked packs, so keep any saved locked items as they were.
-  const locked = settings.things.filter(t => ITEMS[t.id] && !itemUnlocked(t.id));
+  const locked = settings.things.filter(t => mine(t) && ITEMS[t.id] && !itemUnlocked(t.id));
+  const tag = kx === home ? {} : { d: kx };
   const shown = things
     .filter(t => t && itemUnlocked(t.id))
-    .map(t => (typeof t.x === 'number' ? { id: t.id, x: Math.max(0, Math.min(1, t.x)) }
-      : Object.assign({ id: t.id }, t.hat && hatAllowed(t.hat, t.id) ? { hat: t.hat } : {}, t.zombie === true ? { zombie: true } : {})));
-  settings.things = [...shown, ...locked].slice(0, MAX_THINGS);
+    .map(t => (typeof t.x === 'number' ? { id: t.id, x: Math.max(0, Math.min(1, t.x)), ...tag }
+      : Object.assign({ id: t.id }, t.hat && hatAllowed(t.hat, t.id) ? { hat: t.hat } : {}, t.zombie === true ? { zombie: true } : {}, tag)));
+  settings.things = [...others, ...shown, ...locked].slice(0, MAX_THINGS * Math.max(1, overlays.size));
   saveSettings();
-  // What's on screen right now, with the overlay's ids, for the Control Centre's "On screen now".
-  live = things.filter(t => t && itemUnlocked(t.id) && Number.isInteger(t.uid))
-    .map(t => ({ uid: t.uid, id: t.id, hat: typeof t.hat === 'string' ? t.hat : null, zombie: t.zombie === true }));
+  // What's on screen right now (every screen), with the overlays' ids, for the Control Centre's "On screen now".
+  liveByKey.set(kx, things.filter(t => t && itemUnlocked(t.id) && Number.isInteger(t.uid))
+    .map(t => ({ uid: t.uid, id: t.id, hat: typeof t.hat === 'string' ? t.hat : null, zombie: t.zombie === true })));
+  live = [...liveByKey.values()].flat();
   pushCentre();
   if (live.length) ach('first-buddy');
   if (live.length >= 10) ach('crowd');
   if (live.length >= MAX_THINGS) ach('full-house');
 });
 let live = [];
+const liveByKey = new Map();   // screen key -> what's on that screen
 
 // ---------- licence window ----------
 let licenceWin = null;
@@ -241,7 +303,7 @@ function openLicenceWindow(mode = 'key') {
 
 function refreshUnlocks() {
   buildTrayMenu();
-  if (win && !win.isDestroyed()) win.reload(); // reloads with the newly unlocked (or locked) packs
+  reloadOverlays(); // reloads with the newly unlocked (or locked) packs
 }
 
 ipcMain.handle('licence:status', () => licenceStatus());
@@ -613,7 +675,7 @@ function centreState() {
     advent: adventState(),
     achievements: achievements.view(settings.achievements || {}),
     hatList: hatsFor(null),
-    settings: { discordPresence: settings.discordPresence !== false, adventPopup: settings.adventPopup !== false, mischief: !!settings.mischief, gore: !!settings.gore, goreShown: hasPack('outbreak'), snow: settings.snow || 'auto', hidden: !!settings.hidden,
+    settings: { screens: settings.screens === 'all' ? 'all' : 'home', homeScreen: homeKey(), screenList: screensForSettings(), discordPresence: settings.discordPresence !== false, adventPopup: settings.adventPopup !== false, mischief: !!settings.mischief, gore: !!settings.gore, goreShown: hasPack('outbreak'), snow: settings.snow || 'auto', hidden: !!settings.hidden,
       scale: settings.scale, sizes: SIZES, login: app.getLoginItemSettings({ args: ['--login'] }).openAtLogin, shareStats: !!settings.shareStats, buddyNews: settings.buddyNews !== false,
       reactions: settings.reactions !== false, reactShown: reactions.supported() },
     account: ACCOUNT_API ? (account ? { username: account.username || 'you', discordLinked: !!account.discordLinked } : { signedOut: true }) : null,
@@ -642,6 +704,9 @@ const SETTERS = {
   snow: v => { if (['auto', 'on', 'off'].includes(v)) { settings.snow = v; send('set-snow', snowOn()); } },
   scale: v => { if (SIZES.some(x => x[1] === v)) { settings.scale = v; send('set-scale', v); } },
   login: v => { app.setLoginItemSettings({ openAtLogin: !!v, args: ['--login'] }); },
+  // Which screen is the buddies' home, and whether they use every screen.
+  homeScreen: v => { if (screen.getAllDisplays().some(d => screenKey(d) === v)) { settings.homeScreen = v; syncOverlays({ reload: true }); } },
+  screens: v => { settings.screens = v === 'all' ? 'all' : 'home'; syncOverlays({ reload: true }); },
   shareStats: v => { settings.shareStats = !!v; if (v) statsCheckIn(); },
   buddyNews: v => { settings.buddyNews = !!v; },
   adventPopup: v => { settings.adventPopup = !!v; },
@@ -804,7 +869,7 @@ ipcMain.on('thing-menu', (_e, { uid, id } = {}) => {
     tpl.push({ type: 'separator' });
   }
   tpl.push({ label: `Remove ${item.name}`, click: () => send('thing-action', { uid, action: 'remove' }) });
-  Menu.buildFromTemplate(tpl).popup({ window: win });
+  Menu.buildFromTemplate(tpl).popup({ window: overlays.get(keyOfSender(_e)) || win });
 });
 
 // ---------- tray ----------
@@ -1555,7 +1620,7 @@ app.whenReady().then(() => {
     BrowserWindow, ipcMain, screen, Notification, clipboard: require('electron').clipboard,
     settings: () => settings, save: saveSettings, earn: n => gained(bucks.add(wallet, n)), activity: logActivity, pushHub,
     pets: () => Object.values(ITEMS).filter(i => i.kind === 'pet' && itemUnlocked(i.id) && !i.pack.hidden).slice(0, 80).map(i => ({ id: i.id, name: wallet.names[i.id] || i.name })),
-    packFiles: unlockedPackFiles, packs: () => PACKS, windows, reactions, twitch, iconPath: path.join(__dirname, '..', 'assets', 'tray.png')
+    packFiles: unlockedPackFiles, packs: () => PACKS, windows, reactions, twitch, homeDisplay, iconPath: path.join(__dirname, '..', 'assets', 'tray.png')
   });
   // Bitty Hub is the app's front door. Starting with Windows stays quiet: just the buddies and the tray.
   if (!LAUNCHED_AT_LOGIN) setTimeout(() => openHub(), 1200);
