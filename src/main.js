@@ -1608,7 +1608,25 @@ app.on('web-contents-created', (_e, wc) => {
   wc.session.setPermissionCheckHandler(() => false);
 });
 
-app.whenReady().then(() => {
+// Work and school computers: Bitty Hub doesn't run (it's for personal computers).
+async function blockWorkPc() {
+  const r = await require('./workpc').check();
+  if (!r.company) return false;
+  const uninstaller = path.join(path.dirname(process.execPath), 'Uninstall Bitty Hub.exe');
+  const canUninstall = app.isPackaged && fs.existsSync(uninstaller);
+  const choice = dialog.showMessageBoxSync({
+    type: 'warning', title: 'Bitty Hub', noLink: true,
+    message: 'Bitty Hub can’t run on work or school computers',
+    detail: `This computer is ${r.why}, so it belongs to a company, school or other organisation. Bitty Hub is only for personal computers.\n\nPlease don’t install it on a work or school computer: organisations often monitor what’s installed, so it may be picked up by their IT team and could break their rules.\n\nYou can install it on your own computer at bitty-buddies.github.io.`,
+    buttons: canUninstall ? ['Uninstall Bitty Hub', 'Close'] : ['Close'], defaultId: 0, cancelId: canUninstall ? 1 : 0
+  });
+  if (canUninstall && choice === 0) { try { require('child_process').spawn(uninstaller, [], { detached: true, stdio: 'ignore' }).unref(); } catch { /* they can use Settings > Apps */ } }
+  app.quit();
+  return true;
+}
+
+app.whenReady().then(async () => {
+  if (await blockWorkPc()) return;
   loadSettings();
   licence.load();
   loadAccount();

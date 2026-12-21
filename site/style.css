@@ -831,3 +831,6 @@ body.wiki .teaser-band { margin: 0 -24px 64px; border-radius: 14px; }
 .dc-voice { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .dc-voice li { padding: 6px 8px; background: #23264A; }
 .dc-voice span { color: #A9AEE6; font-size: 12px; }
+
+/* Download advice: personal computers only */
+.wk-advice { margin-top: 6px; padding: 8px 12px; border-left: 4px solid #F2A93B; background: rgba(242, 169, 59, .12); max-width: 62ch; }

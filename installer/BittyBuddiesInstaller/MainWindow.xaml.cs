@@ -71,12 +71,50 @@ namespace BittyBuddiesInstaller
             }
         }
 
+        // Bitty Hub is for personal computers. A work or school computer is one joined to an organisation's network
+        // (Windows domain) or to its Microsoft Entra ID (Azure AD). A personal PC with only a work account added
+        // (Outlook, Teams) doesn't count.
+        private static string WorkComputerReason()
+        {
+            try
+            {
+                string win = Environment.GetEnvironmentVariable("WINDIR") ?? @"C:\Windows";
+                string exe = Path.Combine(win, "Sysnative", "dsregcmd.exe");      // the real System32 from a 32-bit process
+                if (!File.Exists(exe)) exe = Path.Combine(win, "System32", "dsregcmd.exe");
+                if (File.Exists(exe))
+                {
+                    var psi = new ProcessStartInfo(exe, "/status") { UseShellExecute = false, RedirectStandardOutput = true, CreateNoWindow = true };
+                    using (Process p = Process.Start(psi))
+                    {
+                        string output = p.StandardOutput.ReadToEnd();
+                        p.WaitForExit(8000);
+                        Func<string, bool> yes = name => System.Text.RegularExpressions.Regex.IsMatch(output, @"^\s*" + name + @"\s*:\s*YES\s*$", System.Text.RegularExpressions.RegexOptions.Multiline | System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                        if (yes("DomainJoined")) return "joined to an organisation's network";
+                        if (yes("AzureAdJoined") || yes("EnterpriseJoined")) return "joined to an organisation's Microsoft Entra ID";
+                        if (p.ExitCode == 0) return null;
+                    }
+                }
+            }
+            catch { }
+            return string.IsNullOrEmpty(Environment.GetEnvironmentVariable("USERDNSDOMAIN")) ? null : "signed in to an organisation's network";
+        }
+
         private protected async void Welcome()
         {
+            string work = WorkComputerReason();
+            if (work != null)
+            {
+                await this.ShowMessageAsync("This is a work or school computer",
+                    "Bitty Hub can't be installed here. This computer is " + work + ", so it belongs to a company, school or other organisation, and Bitty Hub is only for personal computers.\n\n" +
+                    "Please don't try to install it on a work or school computer: organisations often monitor what's installed, so it may be picked up by their IT team and could break their rules.",
+                    MessageDialogStyle.Affirmative);
+                Environment.Exit(3);
+                return;
+            }
             var YesNo = new MetroDialogSettings() { AffirmativeButtonText = "Install", NegativeButtonText = "Cancel" };
             string again = File.Exists(InstalledExe) ? "\n\nBitty Hub (or Bitty Buddies) is already installed. Installing again updates it and keeps your buddies, Buddy Bucks and packs." : "";
             MessageDialogResult Result = await this.ShowMessageAsync("Welcome",
-                "This will install Bitty Hub, the home of Bitty Buddies (the little pixel pets that live on your desktop).\nIt installs just for your Windows account. No admin rights needed." + again,
+                "This will install Bitty Hub, the home of Bitty Buddies (the little pixel pets that live on your desktop).\nIt installs just for your Windows account. No admin rights needed.\n\nOnly install it on your own computer. Please don't install it on a work or school computer: organisations often monitor what's installed, so it may be picked up by their IT team." + again,
                 MessageDialogStyle.AffirmativeAndNegative, YesNo);
             if (Result == MessageDialogResult.Affirmative) Install();
             else { await this.ShowMessageAsync("Goodbye!", "The installer will now close.", MessageDialogStyle.Affirmative); Environment.Exit(0); }
