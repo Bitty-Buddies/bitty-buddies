@@ -8,7 +8,8 @@ const windows = require('./windows');
 const stats = require('./stats');
 const bucks = require('./bucks');
 const presence = require('./discord-presence');
-const setupApps = require('./apps');                  // Bitty Farm, Bitty Focus and Bitty Stream (1.6)
+const setupApps = require('./apps');                  // Bitty Farm, Bitty Focus and Bitty Stream (downloaded from the Hub's store)
+setupApps.registerScheme();
 let apps = null;   // Discord "Playing Bitty Buddies" (1.4.5)
 const reactions = require('./reactions');
 const achievements = require('./achievements');
@@ -963,11 +964,11 @@ function buildTrayMenu() {
     { label: `Bitty Buddies v${app.getVersion()}${testerOn() ? ' · testing' : ''}`, enabled: false },
     { label: 'Open Bitty Buddies…', click: () => openShopWindow('play') },
     { label: 'Open Bitty Hub…', click: () => openHub() },
-    { label: 'Apps', submenu: [
-      { label: '🌾 Bitty Farm', click: () => apps && apps.open('farm') },
-      { label: '🎯 Bitty Focus', click: () => apps && apps.open('focus') },
-      { label: '📺 Bitty Stream', click: () => apps && apps.open('stream') }
-    ] },
+    ...(() => {
+      const got = apps ? apps.hubApps() : {}, names = { farm: '🌾 Bitty Farm', focus: '🎯 Bitty Focus', stream: '📺 Bitty Stream' };
+      const ids = Object.keys(names).filter(id => got[id] && got[id].installed);
+      return ids.length ? [{ label: 'Apps', submenu: ids.map(id => ({ label: names[id], click: () => apps.open(id) })) }] : [];
+    })(),
     { type: 'separator' },
     { label: 'Spawn', submenu: spawnMenu('pet') },
     { label: 'Build', submenu: spawnMenu('build') },
@@ -1530,6 +1531,8 @@ function pushHub() {
   if (!hubWin || hubPushT) return;
   hubPushT = setTimeout(() => { hubPushT = null; if (hubWin && !hubWin.isDestroyed()) hubWin.webContents.send('hub:update', hubState()); }, 200);
 }
+// After Play: close Bitty Hub (a moment later, so the app's window is already up). The app keeps running on its own.
+function closeHubSoon() { setTimeout(() => { if (hubWin && !hubWin.isDestroyed()) hubWin.close(); }, 600); }
 function openHub({ chat = null } = {}) {
   if (hubWin) { hubWin.show(); hubWin.focus(); if (chat) hubWin.webContents.send('hub:chat', chat); return; }
   hubWin = new BrowserWindow({
@@ -1564,14 +1567,17 @@ ipcMain.handle('hub:do', async (_e, { what, value, to } = {}) => {
     if (what === 'read') { if (settings.unread) { delete settings.unread[dest]; saveSettings(); } return { ok: true, state: hubState() }; }
     if (what === 'share') { settings.sharePresence = !!value; saveSettings(); socialSync(); return { ok: true, state: hubState() }; }
     if (what === 'call') return { error: 'Voice calls are coming in a later version.' };
-    if (what === 'app') { if (apps) apps.open(v); return { ok: true }; }
+    // Play: the app opens as its own window and Bitty Hub closes, so you can get on with it.
+    if (what === 'app') { if (apps) apps.open(v); closeHubSoon(); return { ok: true }; }
+    if (what === 'app-get') { const r = apps ? await apps.install(v) : { error: 'Not ready yet.' }; buildTrayMenu(); return { ...r, state: hubState() }; }
+    if (what === 'app-remove') { const r = apps ? apps.uninstall(v) : { error: 'Not ready yet.' }; buildTrayMenu(); return { ...r, state: hubState() }; }
     if (what === 'centre' && v === 'account-page') { shell.openExternal('https://bitty-buddies.github.io/account.html'); return { ok: true, message: 'Opening your account page in your browser…' }; }
     if (what === 'centre' && v === 'redeem') { openLicenceWindow('redeem'); return { ok: true }; }
     if (what === 'centre') { openShopWindow(['play', 'spawn', 'shop', 'packs', 'achievements', 'friends', 'settings', 'account'].includes(v) ? v : 'play'); return { ok: true }; }
     if (what === 'pack') { const p = PAID_PACKS.find(x => x.id === v && x.url); if (p) shell.openExternal(p.url); return { ok: true }; }
     if (what === 'update') { checkForUpdates(true); return { ok: true }; }
     if (what === 'restart') { if (readyVersion) setImmediate(() => installUpdate()); return { ok: true }; }
-    if (what === 'show') { if (settings.hidden) SETTERS.hidden(false); saveSettings(); return { ok: true, message: 'Your buddies are out on your desktop.' }; }
+    if (what === 'show') { if (settings.hidden) SETTERS.hidden(false); saveSettings(); closeHubSoon(); return { ok: true, message: 'Your buddies are out on your desktop.' }; }
     if (what === 'sync') { await socialSync(); return { ok: true, state: hubState() }; }
     if (what === 'look') {   // profile picture and banner: saved to your account, so the website shows the same
       const look = value && typeof value === 'object' ? value : {};
@@ -1704,6 +1710,7 @@ app.whenReady().then(async () => {
     pets: () => Object.values(ITEMS).filter(i => i.kind === 'pet' && itemUnlocked(i.id) && !i.pack.hidden).slice(0, 80).map(i => ({ id: i.id, name: wallet.names[i.id] || i.name })),
     packFiles: unlockedPackFiles, packs: () => PACKS, windows, reactions, twitch, homeDisplay, iconPath: path.join(__dirname, '..', 'assets', 'tray.png')
   });
+  setTimeout(buildTrayMenu, 5000);   // the Apps menu lists the apps you've downloaded
   // Bitty Hub is the app's front door. Starting with Windows stays quiet: just the buddies and the tray.
   if (!LAUNCHED_AT_LOGIN) setTimeout(() => openHub(), 1200);
 

@@ -8,3 +8,4 @@ preview.png
 # code-signing certificate (never commit)
 *.pfx
 bitty-buddies-signing.*
+src/apps/catalog.json

@@ -144,6 +144,12 @@ jobs:
 
       # The Bitty Buddies Updater: the installer's window without a setup built in. The app ships with it
       # (resources/updater) and opens it to show progress while a downloaded update installs.
+      # Bitty Farm, Focus and Stream aren't in the installer: they're downloaded from the Hub's store.
+      # This bundles them and builds their fingerprints into this version (src/apps/catalog.json).
+      - name: Bundle the Hub apps
+        shell: bash
+        run: node scripts/pack-apps.js
+
       - name: Build the updater window
         shell: pwsh
         run: |
@@ -230,6 +236,10 @@ jobs:
           files=(dist/*.exe dist/*.blockmap dist/latest*.yml)
           ls -l "${files[@]}"
           gh release upload "${{ needs.tag.outputs.tag }}" "${files[@]}" --clobber --repo "$GITHUB_REPOSITORY"
+
+      - name: Add the Hub apps to the release
+        shell: bash
+        run: gh release upload "${{ needs.tag.outputs.tag }}" dist/apps/*.json --clobber --repo "$GITHUB_REPOSITORY"
 
   # Posts new versions to the Discord #updates channel (skipped for in-place rebuilds).
   # Needs a repo secret called DISCORD_UPDATES_WEBHOOK holding the channel's webhook URL.

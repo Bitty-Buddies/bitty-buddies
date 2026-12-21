@@ -193,10 +193,6 @@
   });
 
   // ---------- library ----------
-  const OTHER = {
-    pokescan: { name: 'PokeScan', tag: 'Scan your cards (or a whole shelf) and see what they’re worth.', bg: 'linear-gradient(120deg,#2B2F6B,#6B2B5A)', ic: '🃏' },
-    parcels: { name: 'Parcels', tag: 'Track your parcels and keep proof of delivery in one place.', bg: 'linear-gradient(120deg,#1F3A2E,#3A5A2A)', ic: '📦' }
-  };
   // ---------- the new apps (Farm, Focus, Stream) ----------
   const APPS = {
     farm: { name: 'Bitty Farm', tag: 'Grow crops above your taskbar. Hire your buddies as farmhands and they pick for you, even while the app is closed.', bg: 'linear-gradient(180deg,#7CC8F2 0%,#CDEFFB 55%,#6CBE4E 55%,#4E9A33 100%)', art: ['builds/windmill', 'critters/pup', 'critters/kit'],
@@ -206,12 +202,19 @@
     stream: { name: 'Bitty Stream', tag: 'Buddies on your Twitch stream. Chatters type !join to walk on screen as a buddy, and subs, raids and bits get alerts.', bg: 'linear-gradient(120deg,#3A2470,#6441A5)', art: ['critters/fox', 'critters/frog', 'critters/duck'],
       packs: 'Stream packs are coming: more avatars for your chat and new alert styles.', play: 'Set up the overlay' }
   };
+  const has = id => !!(S.apps && S.apps[id] && S.apps[id].installed);
+  const kb = n => n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
   function cartLines() {
     const A = S.apps; if (!A) return;
+    // Only the apps you've downloaded are on your shelf.
+    for (const id of Object.keys(APPS)) { const b = document.querySelector(`.cart[data-app="${id}"]`); if (b) b.hidden = !has(id); }
+    if (APPS[appId] && !has(appId)) appId = 'bitty';
+    for (const id of Object.keys(APPS)) if (has(id) && !A[id].loaded) { const e = $('cart-' + id); if (e) e.textContent = A[id].downloading != null ? `Updating… ${A[id].downloading}%` : 'Starting…'; }
+    
     const set = (id, t) => { const e = $(id); if (e) e.textContent = t; };
-    set('cart-farm', A.farm.ready ? `${A.farm.ready} ready to pick` : A.farm.used ? `${A.farm.coins.toLocaleString('en-GB')} coins` : 'New · idle farm game');
-    set('cart-focus', A.focus.running === 'focus' ? 'Focusing now' : A.focus.running ? 'On a break' : A.focus.used ? `${A.focus.today} min today` : 'New · focus timer');
-    set('cart-stream', A.stream.twitch === 'connected' ? `Live in ${A.stream.channel}` : A.stream.used ? 'Not connected' : 'New · stream overlay');
+    if (A.farm.loaded) set('cart-farm', A.farm.ready ? `${A.farm.ready} ready to pick` : A.farm.used ? `${A.farm.coins.toLocaleString('en-GB')} coins` : 'New · idle farm game');
+    if (A.focus.loaded) set('cart-focus', A.focus.running === 'focus' ? 'Focusing now' : A.focus.running ? 'On a break' : A.focus.used ? `${A.focus.today} min today` : 'New · focus timer');
+    if (A.stream.loaded) set('cart-stream', A.stream.twitch === 'connected' ? `Live in ${A.stream.channel}` : A.stream.used ? 'Not connected' : 'New · stream overlay');
   }
   function renderApp(page) {
     const meta = APPS[appId], A = (S.apps || {})[appId] || {};
@@ -220,7 +223,9 @@
     const art = el('div'); art.style.cssText = 'position:absolute;right:6%;bottom:96px;display:flex;align-items:flex-end;gap:14px'; art.setAttribute('aria-hidden', 'true');
     meta.art.forEach((id, i) => art.append(sprite(id, i === 0 && appId === 'farm' ? 140 : 72)));
     const over = el('div', 'over'); const t = el('div'); t.style.maxWidth = '560px'; t.append(el('h2', null, meta.name), el('div', 'tag', meta.tag));
-    const act = el('div', 'act'); const pb = btn('', 'play pix', () => window.hub.act('app', appId)); pb.append(svg(ICON.play), document.createTextNode(A.open ? 'Show' : meta.play)); act.append(pb);
+    const act = el('div', 'act'); const pb = btn('', 'play pix', () => window.hub.act('app', appId)); pb.append(svg(ICON.play), document.createTextNode(A.open ? 'Show' : meta.play));
+    pb.disabled = !A.loaded; pb.title = 'Opens on its own and closes Bitty Hub';
+    const id0 = appId; act.append(btn('Remove', 'btn pix', async () => { const r = await window.hub.act('app-remove', id0); result(r); }), pb);
     over.append(t, act); h.append(art, over);
     const chips = el('div', 'chips');
     const stats = appId === 'farm' ? [['Coins', (A.coins || 0).toLocaleString('en-GB')], ['Plots', `${A.plots || 4} of 12`], ['Ready to pick', String(A.ready || 0)], ['Crops picked', (A.harvests || 0).toLocaleString('en-GB')], ['Farmhands', String(A.hands || 0)]]
@@ -249,18 +254,7 @@
     cartLines();
     const page = $('appPage'); page.textContent = '';
     if (APPS[appId]) return renderApp(page);
-    if (appId !== 'bitty') {
-      cancelAnimationFrame(hero.raf); hero.cv = null;
-      const o = OTHER[appId];
-      const h = el('div', 'hero pix'); h.style.background = o.bg;
-      const big = el('div'); big.style.cssText = 'position:absolute;right:8%;top:40px;font-size:120px;opacity:.5'; big.textContent = o.ic; big.setAttribute('aria-hidden', 'true');
-      const over = el('div', 'over'); const t = el('div'); t.append(el('h2', null, o.name), el('div', 'tag', o.tag));
-      const act = el('div', 'act'); const pb = el('button', 'play pix', 'Coming soon'); pb.type = 'button'; pb.disabled = true; act.append(pb);
-      over.append(t, act); h.append(big, over);
-      const card = el('div', 'card pix'); card.style.marginTop = '18px';
-      card.append(el('h3', null, 'Coming to Bitty Hub'), el('p', 'muted', `${o.name} will install and update from here, with its own achievements and friends.`));
-      page.append(h, card); return;
-    }
+    if (appId !== 'bitty') appId = 'bitty';
     const got = S.achievements.filter(a => !a.locked);
     const h = el('div', 'hero pix');
     const live = el('canvas', 'live'); live.setAttribute('aria-hidden', 'true');
@@ -313,9 +307,32 @@
   function renderStore() {
     const p = $('storePage'); p.textContent = '';
     const ft = el('div', 'feature pix'); const pic = el('div', 'pic'); pic.append(sprite('builds/windmill', 200));
-    const t = el('div', 'txt'); t.append(el('div', 'muted', 'Featured'), el('h2', null, 'Bitty Buddies'), el('p', 'muted', 'Tiny pixel pets that live on your desktop. Skin buddies, friend visits, streamer mode, monthly events and 32 achievements. New in Bitty Hub: Bitty Farm, Bitty Focus and Bitty Stream, all free.'));
+    const t = el('div', 'txt'); t.append(el('div', 'muted', 'Featured'), el('h2', null, 'Bitty Buddies'), el('p', 'muted', 'Tiny pixel pets that live on your desktop. Skin buddies, friend visits, streamer mode, monthly events and 32 achievements. Add Bitty Farm, Bitty Focus and Bitty Stream from Apps below, all free.'));
     const foot = el('div', 'foot'); foot.append(el('span', 'price pix', 'Free'), el('span', 'owned', 'In your library'), btn('Open', 'btn pix', () => { appId = 'bitty'; go('library'); }));
     t.append(foot); ft.append(pic, t); p.append(ft);
+    // Apps: free downloads. They aren't built in, so you only get the ones you want.
+    p.append(el('h2', 'sect', 'Apps'));
+    const ag = el('div', 'packs');
+    for (const [id, a] of Object.entries(APPS)) {
+      const A = (S.apps || {})[id] || {};
+      const c = el('div', 'pack pix'); const art = el('div', 'art'); art.style.background = a.bg;
+      a.art.slice(0, 2).forEach(x => art.append(sprite(x, 64)));
+      const body = el('div', 'body'); body.append(el('b', null, a.name), el('p', null, a.tag));
+      const buy = el('div', 'buy');
+      if (A.downloading != null) { buy.append(el('span', 'price pix', `Downloading… ${A.downloading}%`)); }
+      else if (A.installed) buy.append(el('span', 'owned', 'In your library'), btn('Open', 'btn pix', () => { appId = id; go('library'); }));
+      else if (!A.available) buy.append(el('span', 'price pix', 'Coming soon'));
+      else {
+        buy.append(el('span', 'price pix', `Free · ${kb(A.size || 0)}`), btn('Download', 'btn go pix', async e => {
+          e.currentTarget.disabled = true; toast(`Downloading ${a.name}…`);
+          const r = await window.hub.act('app-get', id); result(r);
+        }));
+      }
+      body.append(buy);
+      if (A.error) { const er = el('p', 'muted', A.error); er.style.color = 'var(--red, #ff7a7a)'; body.append(er); }
+      c.append(art, body); ag.append(c);
+    }
+    p.append(ag);
     p.append(el('h2', 'sect', 'Packs for Bitty Buddies'));
     const g = el('div', 'packs');
     for (const k of S.packs) {
@@ -328,7 +345,7 @@
       body.append(buy); c.append(art, body); g.append(c);
     }
     p.append(g);
-    for (const [id, a] of Object.entries(APPS)) {
+    for (const [id, a] of Object.entries(APPS).filter(([x]) => has(x))) {
       const c = el('div', 'card pix'); c.style.marginBottom = '14px';
       const h3 = el('h3', null, `Packs for ${a.name}`); h3.append(el('small', null, 'Coming soon')); c.append(h3, el('p', 'muted', a.packs));
       c.append(btn(`Open ${a.name}`, 'btn pix', () => { appId = id; go('library'); }));
