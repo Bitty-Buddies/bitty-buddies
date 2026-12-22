@@ -237,9 +237,18 @@ jobs:
           ls -l "${files[@]}"
           gh release upload "${{ needs.tag.outputs.tag }}" "${files[@]}" --clobber --repo "$GITHUB_REPOSITORY"
 
+      # Anti-tamper: the fingerprint of each build's app files. The server compares what players' apps report.
+      - name: Fingerprint the build
+        shell: bash
+        run: |
+          x64=$(sha256sum dist/win-unpacked/resources/app.asar 2>/dev/null | cut -d' ' -f1)
+          arm=$(sha256sum dist/win-arm64-unpacked/resources/app.asar 2>/dev/null | cut -d' ' -f1)
+          echo "{\"x64\": \"$x64\", \"arm64\": \"$arm\"}" > dist/integrity.json
+          cat dist/integrity.json
+
       - name: Add the Hub apps to the release
         shell: bash
-        run: gh release upload "${{ needs.tag.outputs.tag }}" dist/apps/*.json --clobber --repo "$GITHUB_REPOSITORY"
+        run: gh release upload "${{ needs.tag.outputs.tag }}" dist/apps/*.json dist/integrity.json --clobber --repo "$GITHUB_REPOSITORY"
 
   # Posts new versions to the Discord #updates channel (skipped for in-place rebuilds).
   # Needs a repo secret called DISCORD_UPDATES_WEBHOOK holding the channel's webhook URL.

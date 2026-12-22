@@ -72,6 +72,7 @@ module.exports = function setupApps(ctx) {
   const base = process.env.BB_APPS_URL || `https://github.com/Bitty-Buddies/bitty-buddies/releases/download/v${ver}`;
   const loaded = {};                                          // id -> { mod, handles, timers }
   const busy = {};                                            // id -> { pct, state: 'downloading' | 'error', error }
+  const repaired = new Set();                                 // apps re-downloaded this run because their files were changed
 
   const notify = (title, body, onClick) => {
     if (!Notification.isSupported()) return;
@@ -103,10 +104,26 @@ module.exports = function setupApps(ctx) {
   });
 
   // ---------- running an app ----------
+  // Are the app's files exactly the ones this version of Bitty Hub was built with? (Anti-tamper.)
+  function untouched(id) {
+    const want = catalog.apps && catalog.apps[id] && catalog.apps[id].files;
+    if (!want) return true;                                   // a developer copy without fingerprints
+    try {
+      const walk = (d, pre = '') => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(path.join(d, e.name), pre + e.name + '/') : [pre + e.name]);
+      const have = walk(dir(id)).filter(f => f !== 'bundle.json');
+      if (have.length !== Object.keys(want).length) return false;
+      return have.every(rel => want[rel] && crypto.createHash('sha256').update(fs.readFileSync(path.join(dir(id), rel))).digest('hex') === want[rel]);
+    } catch { return false; }
+  }
   function load(id) {
     if (loaded[id]) return true;
     const entry = path.join(dir(id), 'main.js');
     if (!fs.existsSync(entry)) return false;
+    if (!untouched(id)) {
+      require('../integrity').flag('app-files');
+      if (!repaired.has(id)) { repaired.add(id); console.error(`${id}: its files have been changed. Downloading a fresh copy.`); download(id, true).catch(() => { /* tried again next start */ }); }
+      return false;
+    }
     const rec = { handles: [], timers: [] };
     const k = {
       ...ctx, S, notify, coreDir,

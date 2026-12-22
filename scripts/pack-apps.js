@@ -13,11 +13,11 @@ const walk = (d, pre = '') => fs.readdirSync(d, { withFileTypes: true }).flatMap
 fs.mkdirSync(OUT, { recursive: true });
 const catalog = { ver, apps: {} };
 for (const id of ['farm', 'focus', 'stream']) {
-  const dir = path.join(APPS, id), files = {};
-  for (const rel of walk(dir).sort()) files[rel] = fs.readFileSync(path.join(dir, rel)).toString('base64');
+  const dir = path.join(APPS, id), files = {}, sums = {};
+  for (const rel of walk(dir).sort()) { const b = fs.readFileSync(path.join(dir, rel)); files[rel] = b.toString('base64'); sums[rel] = crypto.createHash('sha256').update(b).digest('hex'); }
   const buf = Buffer.from(JSON.stringify({ id, ver, files }));
   fs.writeFileSync(path.join(OUT, `bitty-${id}.json`), buf);
-  catalog.apps[id] = { sha256: crypto.createHash('sha256').update(buf).digest('hex'), size: buf.length };
+  catalog.apps[id] = { sha256: crypto.createHash('sha256').update(buf).digest('hex'), size: buf.length, files: sums };   // files: checked every start, so a changed app won't run
   console.log(`bitty-${id}.json  ${(buf.length / 1024).toFixed(0)} KB  ${Object.keys(files).length} files`);
 }
 fs.writeFileSync(path.join(APPS, 'catalog.json'), JSON.stringify(catalog, null, 2) + '\n');

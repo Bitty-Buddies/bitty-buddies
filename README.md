@@ -21,6 +21,8 @@ The Bitty Admin Tool keeps its own installer.
 
 **Personal computers only.** Bitty Hub won't install or run on work or school computers (ones joined to an organisation's network or Microsoft Entra ID). Please don't try to install it on one: organisations often monitor what's installed, so it may be picked up by their IT team.
 
+**Fair play.** Bitty Hub checks for modified app files, cheats and tampering. If we detect a violation of our [terms](https://bitty-buddies.github.io/terms.html#fair-play), or that the app has been modified, we will ban your computer's hardware ID (HWID) and terminate your account.
+
 **[Download](https://github.com/Bitty-Buddies/bitty-buddies/releases/latest)** · **[Website](https://bitty-buddies.github.io/)** · **[Discord](https://discord.gg/aCHyjABJG7)**
 
 ## What they get up to

@@ -8,6 +8,8 @@ const windows = require('./windows');
 const stats = require('./stats');
 const bucks = require('./bucks');
 const presence = require('./discord-presence');
+const integrity = require('./integrity');   // anti-tamper: app fingerprint and odd things noticed, sent with each check-in
+integrity.start();
 const setupApps = require('./apps');                  // Bitty Farm, Bitty Focus and Bitty Stream (downloaded from the Hub's store)
 setupApps.registerScheme();
 let apps = null;   // Discord "Playing Bitty Buddies" (1.4.5)
@@ -1714,7 +1716,7 @@ async function deviceCheck({ work = null, timeout = 10000 } = {}) {
     const res = await net.fetch(`${ACCOUNT_API}/device/check`, {
       method: 'POST', signal: AbortSignal.timeout(timeout),
       headers: { 'content-type': 'application/json', ...(account ? { authorization: `Bearer ${account.token}` } : {}) },
-      body: JSON.stringify({ hwid: hw, ver: app.getVersion(), keys: licence.ids(), name: require('os').hostname().slice(0, 40), work })
+      body: JSON.stringify({ hwid: hw, ver: app.getVersion(), keys: licence.ids(), name: require('os').hostname().slice(0, 40), work, integrity: await integrity.report() })
     });
     const d = await res.json().catch(() => null);
     if (!res.ok || !d) return null;

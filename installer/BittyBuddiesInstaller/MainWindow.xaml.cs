@@ -114,7 +114,7 @@ namespace BittyBuddiesInstaller
             var YesNo = new MetroDialogSettings() { AffirmativeButtonText = "Install", NegativeButtonText = "Cancel" };
             string again = File.Exists(InstalledExe) ? "\n\nBitty Hub (or Bitty Buddies) is already installed. Installing again updates it and keeps your buddies, Buddy Bucks and packs." : "";
             MessageDialogResult Result = await this.ShowMessageAsync("Welcome",
-                "This will install Bitty Hub, the home of Bitty Buddies (the little pixel pets that live on your desktop).\nIt installs just for your Windows account. No admin rights needed.\n\nOnly install it on your own computer. Please don't install it on a work or school computer: organisations often monitor what's installed, so it may be picked up by their IT team." + again,
+                "This will install Bitty Hub, the home of Bitty Buddies (the little pixel pets that live on your desktop).\nIt installs just for your Windows account. No admin rights needed.\n\nOnly install it on your own computer. Please don't install it on a work or school computer: organisations often monitor what's installed, so it may be picked up by their IT team.\n\nFair play: if we detect cheating, a modified app or anything else against our rules (bitty-buddies.github.io/terms.html), we will ban this computer's hardware ID and terminate your account." + again,
                 MessageDialogStyle.AffirmativeAndNegative, YesNo);
             if (Result == MessageDialogResult.Affirmative) Install();
             else { await this.ShowMessageAsync("Goodbye!", "The installer will now close.", MessageDialogStyle.Affirmative); Environment.Exit(0); }
