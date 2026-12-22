@@ -254,6 +254,13 @@
     .invcode { padding: 6px 12px; background: var(--ink, #14182A); color: #fff; font: 800 20px/1.2 ui-monospace, monospace; letter-spacing: .15em; }
     .card.event { background: linear-gradient(135deg, #2B3A6B, #3B2B5A); }
     .card.event p { margin: 4px 0 10px; }
+    .tour { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: rgba(8,10,20,.72); }
+    .tourbox { width: min(440px, 92vw); padding: 24px; background: var(--deck, #1C2238); text-align: center; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+    .tourart { display: grid; place-items: center; height: 120px; margin: -24px -24px 16px; background: linear-gradient(#7CC8F2, #CDEFFB 70%, #6CBE4E 70%); }
+    .tourbox h2 { margin: 0 0 8px; color: #fff; }
+    .tourbox p { margin: 0 0 14px; line-height: 1.55; }
+    .tourdots { display: flex; justify-content: center; gap: 6px; margin-bottom: 16px; } .tourdots i { width: 8px; height: 8px; background: var(--line, #333D5E); } .tourdots i.on { background: var(--grass, #6FCF4A); }
+    .tourrow { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; }
     .gdays { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
     .gday { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px; background: var(--raised, #262E4A); font-size: 11px; color: var(--muted, #8E99B8); }
     .gday b { font-size: 16px; color: #fff; }

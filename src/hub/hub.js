@@ -650,5 +650,34 @@
     for (const cv of document.querySelectorAll('canvas[data-sprite]')) draw(cv, cv.dataset.sprite);
     render(true);
     const c = new URLSearchParams(location.search).get('chat'); if (c) openChat(c);
+    if (s.tour) setTimeout(tour, 600);
   });
+
+  // ---------- welcome tour (the first time Bitty Hub opens) ----------
+  function tour() {
+    const STEPS = [
+      { art: 'critters/pup', h: 'Welcome to Bitty Hub!', p: 'Your first buddies are already out on your taskbar. Click one to say hello, or pick it up and throw it.' },
+      { art: 'builds/fountain', h: 'A gift every day', p: 'Your buddies earn Buddy Bucks while they’re out, and there’s a free gift every day. Come back 7 days in a row for 100.' },
+      { art: 'critters/fox', h: 'Free apps, same buddies', p: 'Get Bitty Focus (a study timer that grows a grove), Bitty Farm and Bitty Stream free from the Store. Your buddies come with you.', go: 'store', label: 'Show me the Store' },
+      { art: 'fantasy/bard', h: 'Bring your friends', p: 'Add friends to chat and send your buddies to visit. Sign in to get an invite code: when a friend joins with it, you both get 100 Buddy Bucks.', go: 'profile', label: 'Get my invite code' }
+    ];
+    let i = 0;
+    const bg = el('div', 'tour'), box = el('div', 'tourbox pix'); box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-labelledby', 'tour-h');
+    bg.append(box); document.body.append(bg);
+    const done = to => { bg.remove(); window.hub.act('tour-done'); if (to) go(to); };
+    const show = () => {
+      const st = STEPS[i]; box.textContent = '';
+      const art = el('div', 'tourart'); art.append(sprite(st.art, 96));
+      const h = el('h2', null, st.h); h.id = 'tour-h';
+      const dots = el('div', 'tourdots'); STEPS.forEach((_, k) => { const d = el('i'); if (k === i) d.className = 'on'; dots.append(d); });
+      const row = el('div', 'tourrow');
+      row.append(btn('Skip', 'btn pix', () => done()));
+      if (st.go) row.append(btn(st.label, 'btn pix', () => done(st.go)));
+      row.append(btn(i === STEPS.length - 1 ? 'Let’s go!' : 'Next', 'btn go pix', () => { if (i === STEPS.length - 1) done(); else { i++; show(); } }));
+      box.append(art, h, el('p', 'muted', st.p), dots, row);
+      row.lastChild.focus();
+    };
+    bg.addEventListener('keydown', e => { if (e.key === 'Escape') done(); });
+    show();
+  }
 })();

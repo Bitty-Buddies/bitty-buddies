@@ -1557,6 +1557,7 @@ function hubState() {
     bitty: { hours: Math.round((settings.minutesUsed || 0) / 6) / 10, days: settings.daysUsed || 0, live: live.length, earned, balance: bucks.balance(wallet) },
     gift: bucks.streakInfo(wallet),
     event: eventNow(),
+    tour: !settings.hubTourDone,
     invite: account && account.invite ? account.invite : null,
     sale: saleNow && Date.parse(saleNow.until) > Date.now() ? saleNow : null,
     achievements: achievements.view(settings.achievements || {}),
@@ -1628,6 +1629,7 @@ ipcMain.handle('hub:do', async (_e, { what, value, to } = {}) => {
         return { ok: true, message: 'Sign in to Steam in your browser. Bitty Hub updates by itself when it’s linked.' };
       } catch { return { error: 'Couldn’t reach the Bitty Buddies server. Check your internet connection.' }; }
     }
+    if (what === 'tour-done') { settings.hubTourDone = true; saveSettings(); return { ok: true }; }
     if (what === 'invite-copy') { if (!account || !account.invite) return { error: 'Sign in to get your invite code.' }; require('electron').clipboard.writeText(`Get Bitty Buddies free and use my invite code ${account.invite.code} for 100 Buddy Bucks: https://bitty-buddies.github.io/?invite=${account.invite.code}`); return { ok: true, message: 'Invite copied! Paste it to a friend.' }; }
     if (what === 'invite-use') {
       if (!account) return { error: 'Sign in first.' };
