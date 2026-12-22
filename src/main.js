@@ -1484,9 +1484,15 @@ function migrateToHub() {
 let presenceT = null;
 async function startPresence() {
   if (settings.discordPresence === false || process.platform !== 'win32') return;
-  if (!settings.discordApp && ACCOUNT_API) {
-    try { const r = await net.fetch(`${ACCOUNT_API}/app/config`); const d = await r.json(); if (/^\d{15,22}$/.test(d.discordApp || '')) { settings.discordApp = d.discordApp; saveSettings(); } } catch { /* try again next start */ }
+  // Ask every start, so a change of Discord app (Bitty Admin → Bitty Hub) reaches everyone. Offline: keep the last one.
+  if (ACCOUNT_API) {
+    try {
+      const r = await net.fetch(`${ACCOUNT_API}/app/config`, { signal: AbortSignal.timeout(8000) }); const d = await r.json();
+      const id = /^\d{15,22}$/.test(d.discordApp || '') ? d.discordApp : '';
+      if (id !== (settings.discordApp || '')) { settings.discordApp = id; saveSettings(); }
+    } catch { /* try again next start */ }
   }
+  if (settings.discordApp === '1570452686875262996') { settings.discordApp = ''; saveSettings(); }   // that's Bitty Admin, never show it
   if (!settings.discordApp) return;
   presence.start(settings.discordApp);
   const tick = () => {
@@ -1569,6 +1575,28 @@ ipcMain.handle('hub:do', async (_e, { what, value, to } = {}) => {
     if (what === 'call') return { error: 'Voice calls are coming in a later version.' };
     // Play: the app opens as its own window and Bitty Hub closes, so you can get on with it.
     if (what === 'app') { if (apps) apps.open(v); closeHubSoon(); return { ok: true }; }
+    // Steam: link from the Hub. Steam's sign-in opens in the browser; the app checks back for the result.
+    if (what === 'steam-link') {
+      if (!account) return { error: 'Sign in first, then link Steam.' };
+      try {
+        const res = await net.fetch(`${ACCOUNT_API}/account/steam/link`, { method: 'POST', headers: { authorization: `Bearer ${account.token}`, 'content-type': 'application/json' }, body: JSON.stringify({ from: 'app' }) });
+        const d = await res.json().catch(() => ({}));
+        if (!res.ok || !/^https:\/\/steamcommunity\.com\/openid\/login\?/.test(d.url || '')) return { error: d.error || 'Couldn’t start linking Steam. Try again in a minute.' };
+        shell.openExternal(d.url);
+        let n = 0; const poll = setInterval(() => { if (++n > 40 || (account && account.steam)) { clearInterval(poll); pushHub(); return; } syncAccount(); }, 6000);
+        return { ok: true, message: 'Sign in to Steam in your browser. Bitty Hub updates by itself when it’s linked.' };
+      } catch { return { error: 'Couldn’t reach the Bitty Buddies server. Check your internet connection.' }; }
+    }
+    if (what === 'steam-unlink') {
+      if (!account) return { error: 'Sign in first.' };
+      try {
+        const res = await net.fetch(`${ACCOUNT_API}/account/steam/unlink`, { method: 'POST', headers: { authorization: `Bearer ${account.token}`, 'content-type': 'application/json' }, body: '{}' });
+        const d = await res.json().catch(() => ({}));
+        if (!res.ok) return { error: d.error || 'Couldn’t unlink Steam.' };
+        account.steam = null; saveAccount(); syncAccount();
+        return { ok: true, message: 'Steam unlinked.', state: hubState() };
+      } catch { return { error: 'Couldn’t reach the Bitty Buddies server. Check your internet connection.' }; }
+    }
     if (what === 'app-get') { const r = apps ? await apps.install(v) : { error: 'Not ready yet.' }; buildTrayMenu(); return { ...r, state: hubState() }; }
     if (what === 'app-remove') { const r = apps ? apps.uninstall(v) : { error: 'Not ready yet.' }; buildTrayMenu(); return { ...r, state: hubState() }; }
     if (what === 'centre' && v === 'account-page') { shell.openExternal('https://bitty-buddies.github.io/account.html'); return { ok: true, message: 'Opening your account page in your browser…' }; }

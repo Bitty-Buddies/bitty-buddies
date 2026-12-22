@@ -409,6 +409,12 @@
     sc.append(g);
     const st = el('div', 'card pix'); st.append(el('h3', null, 'Stats'));
     for (const [k, v] of [['Buddy Bucks earned', S.bitty.earned.toLocaleString('en-GB')], ['Hours with Bitty Buddies', String(S.bitty.hours)], ['Days used', String(S.bitty.days)], ['Friend code', S.me.code || '…'], ['Steam', S.me.steam ? `Linked${S.me.steam.name ? ` (${S.me.steam.name})` : ''}` : 'Not linked']]) { const r = el('div', 'stat'); r.append(el('span', 'muted', k), el('b', null, v)); st.append(r); }
+    // Link Steam right here (it opens Steam's own sign-in page in your browser).
+    const sr = el('div'); sr.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;margin-top:10px';
+    if (!S.me.signedIn) sr.append(el('span', 'muted', 'Sign in to link your Steam account.'), btn('Sign in', 'btn pix', () => window.hub.act('signin')));
+    else if (S.me.steam) sr.append(btn('Unlink Steam', 'btn pix', async () => result(await window.hub.act('steam-unlink'))));
+    else sr.append(btn('🎮 Link Steam', 'btn go pix', async () => { const r = await window.hub.act('steam-link'); result(r); }));
+    st.append(sr);
     w.append(sc, st);
     const fc = el('div', 'card pix'); const fh = el('h3', null, 'Friends'); fh.append(el('small', null, String(S.friends.length))); fc.append(fh); for (const f of S.friends) fc.append(friendRow(f));
     if (!S.friends.length) fc.append(el('p', 'muted', 'No friends yet.'));

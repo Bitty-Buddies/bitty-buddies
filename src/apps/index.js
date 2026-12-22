@@ -32,7 +32,14 @@ const ACH = {
     { id: 'laser', icon: '🔦', name: 'Laser focus', desc: 'Finish 4 sessions in a day without getting distracted.' },
     { id: 'streak-7', icon: '🔥', name: 'Week streak', desc: 'Focus on 7 days in a row.' },
     { id: 'level-5', icon: '🎓', name: 'Study buddy', desc: 'Get your focus buddy to level 5.' },
-    { id: 'tasks-25', icon: '✅', name: 'Ticked off', desc: 'Tick off 25 tasks.' }
+    { id: 'tasks-25', icon: '✅', name: 'Ticked off', desc: 'Tick off 25 tasks.' },
+    { id: 'goal', icon: '🎉', name: 'Goal getter', desc: 'Reach your daily focus goal.' },
+    { id: 'habit-week', icon: '📅', name: 'Habit hero', desc: 'Keep a habit going for 7 days in a row.' },
+    { id: 'grove-10', icon: '🌳', name: 'Growing grove', desc: 'Grow your grove to level 10.' },
+    { id: 'grove-30', icon: '🏡', name: 'Little village', desc: 'Grow your grove to level 30.' },
+    { id: 'fish-first', icon: '🎣', name: 'First catch', desc: 'Catch your first fish on a break.' },
+    { id: 'fish-15', icon: '📖', name: 'Keen angler', desc: 'Catch 15 different kinds of fish.' },
+    { id: 'legend', icon: '🐉', name: 'The one that didn’t get away', desc: 'Catch a legendary fish.' }
   ],
   stream: [
     { id: 'on-air', icon: '🔴', name: 'On air', desc: 'Have the overlay open while connected to your chat.' },
