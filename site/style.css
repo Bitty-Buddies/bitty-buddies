@@ -834,3 +834,14 @@ body.wiki .teaser-band { margin: 0 -24px 64px; border-radius: 14px; }
 
 /* Download advice: personal computers only */
 .wk-advice { margin-top: 6px; padding: 8px 12px; border-left: 4px solid #F2A93B; background: rgba(242, 169, 59, .12); max-width: 62ch; }
+
+/* sale banner (set in the Admin Tool) */
+.sale-bar { display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 4px 14px; padding: 9px 16px; background: #F2C14E; color: #2A1F05; text-decoration: none; font-weight: 700; text-align: center; }
+.sale-bar b { font-weight: 800; } .sale-bar span { font-size: 14px; opacity: .85; }
+.sale-bar:hover b { text-decoration: underline; }
+.sale-tag { display: inline-block; margin-left: 8px; padding: 2px 8px; background: #FF6B8B; color: #2A0A12; font: 800 12px/1.4 "Nunito", system-ui, sans-serif; font-style: normal; vertical-align: middle; }
+
+/* invite a friend (account page) */
+.inv-row { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; margin: 10px 0; }
+.inv-code { padding: 6px 14px; background: #14182A; color: #fff; font: 800 22px/1.2 ui-monospace, monospace; letter-spacing: .15em; }
+.inv-row input { flex: 1; min-width: 140px; }

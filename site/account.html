@@ -148,6 +148,19 @@
                 </details>
               </section>
 
+              <section class="panel" id="invite">
+                <h2>Invite a friend</h2>
+                <p>When a friend joins with your code and plays on their computer, you both get <strong id="inv-reward">100</strong> Buddy Bucks.</p>
+                <div class="inv-row"><span class="inv-code" id="inv-code">······</span><button type="button" class="btn" id="inv-copy">Copy invite link</button></div>
+                <p class="note" id="inv-count"></p>
+                <p class="note" id="inv-by" hidden></p>
+                <form id="inv-form" class="inv-row" hidden>
+                  <label for="inv-in">Got a code from a friend?</label>
+                  <input id="inv-in" maxlength="8" autocomplete="off" placeholder="Friend's code" style="text-transform:uppercase">
+                  <button class="btn" type="submit">Use code</button>
+                </form>
+              </section>
+
               <section class="panel" id="devices">
                 <h2>Your computers</h2>
                 <p>Your account and each licence key work on up to <strong id="dev-limit">2</strong> computers. Bitty Hub adds a computer when you sign in on it.</p>

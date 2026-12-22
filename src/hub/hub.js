@@ -281,6 +281,28 @@
     if (!(S.activity || []).length) ul.append(el('li', 'muted', 'Things you and your friends do show here.'));
     fa.append(ul);
     main.append(ach, fa);
+    // What's on: the advent calendar or this month's event.
+    if (S.event) {
+      const ev = el('div', 'card pix event'), days = Math.max(0, Math.ceil((S.event.until - Date.now()) / 86400000));
+      const eh = el('h3', null, S.event.kind === 'advent' ? '🎄 ' + S.event.title : '🎉 ' + S.event.title); eh.append(el('small', null, days > 1 ? `${days} days left` : 'Last day!'));
+      ev.append(eh, el('p', 'muted', S.event.text), btn(S.event.kind === 'advent' ? 'Open the advent calendar' : 'See the event', 'btn go pix', () => window.hub.act('centre', S.event.open)));
+      main.prepend(ev);
+    }
+    // The daily gift: a 7-day streak. Come back tomorrow for more.
+    if (S.gift) {
+      const gc = el('div', 'card pix gift'), G = S.gift, gh = el('h3', null, '🎁 Daily gift');
+      gh.append(el('small', null, G.n ? `${G.n}-day streak${G.best > G.n ? ` · best ${G.best}` : ''}` : 'Start a streak today'));
+      const row = el('div', 'gdays'), cur = G.today ? ((G.n - 1) % 7) + 1 : G.day;
+      G.amounts.forEach((amt, i) => {
+        const d = i + 1, got = G.today ? d <= cur : d < cur, now = d === cur;
+        const c = el('div', 'gday pix' + (got ? ' got' : '') + (now ? ' now' : '')); c.append(el('span', null, `Day ${d}`), el('b', null, String(amt)));
+        c.setAttribute('aria-label', `Day ${d}: ${amt} Buddy Bucks${got ? ', collected' : ''}`); row.append(c);
+      });
+      const tomorrow = G.amounts[(G.today ? cur : cur - 1) % 7];
+      gc.append(gh, row, el('p', 'muted', G.today ? `Collected today. Come back tomorrow for ${tomorrow} Buddy Bucks.` : 'Your gift arrives when your buddies come out today.'));
+      gc.lastChild.style.cssText = 'margin:8px 0 0;font-size:13px';
+      main.prepend(gc);
+    }
     const inv = el('div', 'card pix'); inv.append(el('h3', null, 'Invite a pet over'));
     const vis = el('div', 'visit'); const vAva = avatar({ pet: S.visitor, bg: '#A8DEF7' }, 64);
     const sel = el('select'); sel.id = 'visitorPick'; sel.setAttribute('aria-label', 'Who goes visiting');
@@ -306,6 +328,11 @@
   const PACK_ART = { builds: ['builds/windmill', '#A8DEF7'], fantasy: ['fantasy/wizard', '#3B2F6B'], serverroom: ['serverroom/sysadmin', '#1F2B3A'], outbreak: ['outbreak/shambler', '#3A1F1F'], bundle: ['critters/kit', '#F2C14E'], nightshift: ['nightshift/torch', '#10131F'] };
   function renderStore() {
     const p = $('storePage'); p.textContent = '';
+    if (S.sale) {   // set in the Admin Tool
+      const sb = el('div', 'salebar pix'), left = Math.max(0, Date.parse(S.sale.until) - Date.now()), d = Math.floor(left / 86400000);
+      sb.append(el('b', null, `🏷️ ${S.sale.text}`), el('span', null, d ? `Ends in ${d} day${d === 1 ? '' : 's'}` : `Ends in ${Math.max(1, Math.floor(left / 3600000))} hours`));
+      p.append(sb);
+    }
     const ft = el('div', 'feature pix'); const pic = el('div', 'pic'); pic.append(sprite('builds/windmill', 200));
     const t = el('div', 'txt'); t.append(el('div', 'muted', 'Featured'), el('h2', null, 'Bitty Buddies'), el('p', 'muted', 'Tiny pixel pets that live on your desktop. Skin buddies, friend visits, streamer mode, monthly events and 32 achievements. Add Bitty Farm, Bitty Focus and Bitty Stream from Apps below, all free.'));
     const foot = el('div', 'foot'); foot.append(el('span', 'price pix', 'Free'), el('span', 'owned', 'In your library'), btn('Open', 'btn pix', () => { appId = 'bitty'; go('library'); }));
@@ -341,7 +368,11 @@
       const body = el('div', 'body'); body.append(el('b', null, k.name), el('p', null, k.blurb));
       const buy = el('div', 'buy');
       if (k.owned) buy.append(el('span', 'owned', 'Owned'), btn('Spawn', 'btn pix', () => window.hub.act('centre', 'spawn')));
-      else buy.append(el('span', 'price pix', k.price), btn('Buy', 'btn go pix', () => { window.hub.act('pack', k.id); toast('Opening the shop in your browser…'); }));
+      else {
+        const off = S.sale && S.sale.packs && S.sale.packs[k.id];
+        if (off) buy.append(el('span', 'saletag pix', `${off}% off`));
+        buy.append(el('span', 'price pix', k.price), btn('Buy', 'btn go pix', () => { window.hub.act('pack', k.id); toast('Opening the shop in your browser…'); }));
+      }
       body.append(buy); c.append(art, body); g.append(c);
     }
     p.append(g);
@@ -418,7 +449,26 @@
     w.append(sc, st);
     const fc = el('div', 'card pix'); const fh = el('h3', null, 'Friends'); fh.append(el('small', null, String(S.friends.length))); fc.append(fh); for (const f of S.friends) fc.append(friendRow(f));
     if (!S.friends.length) fc.append(el('p', 'muted', 'No friends yet.'));
-    sd.append(fc);
+    // Invite a friend: you both get Buddy Bucks.
+    const ic = el('div', 'card pix'); ic.append(el('h3', null, '💌 Invite a friend'));
+    if (!S.me.signedIn) ic.append(el('p', 'muted', 'Sign in to get your invite code. When a friend joins with it and plays, you both get 100 Buddy Bucks.'), btn('Sign in', 'btn pix', () => window.hub.act('signin')));
+    else if (!S.invite) ic.append(el('p', 'muted', 'Getting your invite code…'));
+    else {
+      const I = S.invite;
+      ic.append(el('p', 'muted', `When a friend joins with your code and plays on their computer, you both get ${I.reward} Buddy Bucks.`));
+      const code = el('div', 'invcode pix', I.code); code.setAttribute('aria-label', `Your invite code: ${I.code.split('').join(' ')}`);
+      const r1 = el('div'); r1.style.cssText = 'display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0';
+      r1.append(code, btn('Copy invite', 'btn go pix', async () => result(await window.hub.act('invite-copy'))));
+      ic.append(r1, el('p', 'muted', I.count ? `${I.count} friend${I.count === 1 ? '' : 's'} joined with your code.` : 'No one’s used your code yet.'));
+      if (I.by) ic.append(el('p', 'muted', I.by.paid ? `You joined with ${I.by.username}’s invite. Thanks!` : `You used ${I.by.username}’s invite. Your Buddy Bucks arrive once you’ve played on your computer.`));
+      if (I.canUse) {
+        const r2 = el('div'); r2.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;margin-top:8px';
+        const inp = el('input'); inp.type = 'text'; inp.maxLength = 8; inp.placeholder = 'Friend’s code'; inp.setAttribute('aria-label', 'A friend’s invite code'); inp.style.cssText = 'flex:1;min-width:120px;text-transform:uppercase';
+        r2.append(inp, btn('Use code', 'btn pix', async () => { const v = inp.value.trim(); if (!v) return; result(await window.hub.act('invite-use', v)); }));
+        ic.append(el('p', 'muted', 'New here? Got a code from a friend?'), r2);
+      }
+    }
+    sd.append(fc, ic);
     cols.append(w, sd); p.append(cols);
   }
   function draftUrl(mode) {

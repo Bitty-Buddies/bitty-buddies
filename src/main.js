@@ -460,6 +460,18 @@ function signOut() {
 // Fetch the account's keys and unlock any this PC doesn't have yet.
 // announce: show a message even when nothing changed (sign-in, or "Check for new packs").
 let syncing = null;
+// Rewards from the account (invite a friend): add each to the wallet once, then tell the server they're collected.
+function collectRewards(list) {
+  if (!Array.isArray(list) || !list.length || !account) return;
+  const ids = [];
+  for (const r of list) {
+    const n = bucks.gift(wallet, r.id, r.bucks);
+    ids.push(r.id);
+    if (n) { logActivity(`🎁 ${n} Buddy Bucks: ${r.why}`); if (Notification.isSupported()) new Notification({ title: '🎁 Buddy Bucks for you!', body: `${n} Buddy Bucks: ${r.why}.`, icon: path.join(__dirname, '..', 'assets', 'tray.png') }).show(); }
+  }
+  walletChanged(); saveWallet(); updateBucksLabel();
+  net.fetch(`${ACCOUNT_API}/account/rewards/claim`, { method: 'POST', headers: { authorization: `Bearer ${account.token}`, 'content-type': 'application/json' }, body: JSON.stringify({ ids }) }).catch(() => { /* collected again next time: the wallet only counts each once */ });
+}
 function syncAccount({ announce = false } = {}) {
   if (!account || !ACCOUNT_API) return Promise.resolve();
   if (syncing) return syncing;
@@ -489,6 +501,9 @@ function syncAccount({ announce = false } = {}) {
     steamPerkCheck(!!account.steam);
     // Role badges (Founder, Admin, Dev, Mod, Supporter…) for the Bitty Hub profile.
     account.roles = ((data.user && data.user.shownBadges) || []).map(id => (data.badges || []).find(b => b.id === id)).filter(Boolean).map(b => ({ id: b.id, emoji: b.emoji, label: b.label, color: b.color }));
+    // Invite a friend: your code, and any Buddy Bucks rewards waiting in your account.
+    account.invite = data.invite ? { code: data.invite.code, count: data.invite.count, reward: data.invite.reward, canUse: data.invite.canUse, by: data.invite.by } : null;
+    collectRewards(data.invite && data.invite.rewards);
     pushHub();
     saveAccount();
     discordPerkCheck(!!data.discordMember);
@@ -1324,6 +1339,21 @@ function checkEvents() {
   }
   pushCentre();
 }
+// What's on right now, for the banner in Bitty Hub: the advent calendar in December, else this month's event buddy.
+function eventNow() {
+  const d = new Date();
+  const adv = PACKS.find(p => p.advent && packUnlocked(p));
+  if (adv && d.getMonth() === 11 && d.getDate() <= 25) {
+    const opened = Object.values(ITEMS).filter(i => i.pack === adv && dayOpen(i)).length;
+    return { kind: 'advent', title: `${adv.name}: door ${d.getDate()} is open`, text: `A new festive buddy behind every door until Christmas Day. ${opened} of 25 opened so far, all free.`, until: new Date(d.getFullYear(), 11, 26).getTime(), open: 'advent' };
+  }
+  const it = Object.values(ITEMS).find(i => i.pack.events && i.month === monthKey());
+  if (it) {
+    const have = itemUnlocked(it.id);
+    return { kind: 'month', title: `${it.event} event`, text: have ? `${it.name} is yours for good. Bring them out from Spawn.` : `This month's limited buddy is free while the event lasts. Open the app this month to get them.`, until: new Date(d.getFullYear(), d.getMonth() + 1, 1).getTime(), open: 'events' };
+  }
+  return null;
+}
 function eventsState() {
   const key = monthKey();
   return Object.values(ITEMS).filter(i => i.pack.events).sort((a, b) => a.month.localeCompare(b.month)).map(i => {
@@ -1525,6 +1555,10 @@ function hubState() {
     me: { name: myName(), code: settings.friend ? settings.friend.code : '', signedIn: !!account, roles: (account && account.roles) || [], pics: (account && account.pics) || null, discordAvatar: (account && account.discordAvatar) || '', imgBase: ACCOUNT_API, display: (account && account.name) || '', steam: (account && account.steam) || null, discord: !!(account && account.discordLinked), look: (account && account.look) || settings.localLook || null, username: account ? account.username : '', share: settings.sharePresence !== false, now: settings.sharePresence === false ? null : reactions.nowPlaying() },
     version: app.getVersion(), ready: readyVersion, online: social.ok,
     bitty: { hours: Math.round((settings.minutesUsed || 0) / 6) / 10, days: settings.daysUsed || 0, live: live.length, earned, balance: bucks.balance(wallet) },
+    gift: bucks.streakInfo(wallet),
+    event: eventNow(),
+    invite: account && account.invite ? account.invite : null,
+    sale: saleNow && Date.parse(saleNow.until) > Date.now() ? saleNow : null,
     achievements: achievements.view(settings.achievements || {}),
     packs: PAID_PACKS.filter(p => p.url).map(p => ({ id: p.id, name: p.name, price: p.price, blurb: p.blurb, owned: paidOwned(p) })),
     friends: fr, activity: settings.activity || [],
@@ -1537,6 +1571,13 @@ function pushHub() {
   if (!hubWin || hubPushT) return;
   hubPushT = setTimeout(() => { hubPushT = null; if (hubWin && !hubWin.isDestroyed()) hubWin.webContents.send('hub:update', hubState()); }, 200);
 }
+// The current sale (set in the Admin Tool), for the store. Checked when the app starts and every few hours.
+let saleNow = null;
+async function checkSale() {
+  if (!ACCOUNT_API) return;
+  try { const r = await net.fetch(`${ACCOUNT_API}/app/sale`, { signal: AbortSignal.timeout(8000) }); if (r.ok) { saleNow = (await r.json()).sale || null; pushHub(); } } catch { /* next time */ }
+}
+setTimeout(checkSale, 8000); setInterval(checkSale, 3 * 3600000);
 // After Play: close Bitty Hub (a moment later, so the app's window is already up). The app keeps running on its own.
 function closeHubSoon() { setTimeout(() => { if (hubWin && !hubWin.isDestroyed()) hubWin.close(); }, 600); }
 function openHub({ chat = null } = {}) {
@@ -1587,6 +1628,17 @@ ipcMain.handle('hub:do', async (_e, { what, value, to } = {}) => {
         return { ok: true, message: 'Sign in to Steam in your browser. Bitty Hub updates by itself when it’s linked.' };
       } catch { return { error: 'Couldn’t reach the Bitty Buddies server. Check your internet connection.' }; }
     }
+    if (what === 'invite-copy') { if (!account || !account.invite) return { error: 'Sign in to get your invite code.' }; require('electron').clipboard.writeText(`Get Bitty Buddies free and use my invite code ${account.invite.code} for 100 Buddy Bucks: https://bitty-buddies.github.io/?invite=${account.invite.code}`); return { ok: true, message: 'Invite copied! Paste it to a friend.' }; }
+    if (what === 'invite-use') {
+      if (!account) return { error: 'Sign in first.' };
+      try {
+        const res = await net.fetch(`${ACCOUNT_API}/account/invite/use`, { method: 'POST', headers: { authorization: `Bearer ${account.token}`, 'content-type': 'application/json' }, body: JSON.stringify({ code: String(v || '') }) });
+        const d = await res.json().catch(() => ({}));
+        if (!res.ok) return { error: d.error || 'That code didn’t work.' };
+        await syncAccount(); deviceCheck().then(applyDevice).then(() => setTimeout(syncAccount, 4000));
+        return { ok: true, message: d.message, state: hubState() };
+      } catch { return { error: 'Couldn’t reach the Bitty Buddies server. Check your internet connection.' }; }
+    }
     if (what === 'steam-unlink') {
       if (!account) return { error: 'Sign in first.' };
       try {
@@ -1601,6 +1653,7 @@ ipcMain.handle('hub:do', async (_e, { what, value, to } = {}) => {
     if (what === 'app-remove') { const r = apps ? apps.uninstall(v) : { error: 'Not ready yet.' }; buildTrayMenu(); return { ...r, state: hubState() }; }
     if (what === 'centre' && v === 'account-page') { shell.openExternal('https://bitty-buddies.github.io/account.html'); return { ok: true, message: 'Opening your account page in your browser…' }; }
     if (what === 'centre' && v === 'redeem') { openLicenceWindow('redeem'); return { ok: true }; }
+    if (what === 'centre' && (v === 'advent' || v === 'events')) { openShopWindow(v); return { ok: true }; }
     if (what === 'centre') { openShopWindow(['play', 'spawn', 'shop', 'packs', 'achievements', 'friends', 'settings', 'account'].includes(v) ? v : 'play'); return { ok: true }; }
     if (what === 'pack') { const p = PAID_PACKS.find(x => x.id === v && x.url); if (p) shell.openExternal(p.url); return { ok: true }; }
     if (what === 'update') { checkForUpdates(true); return { ok: true }; }

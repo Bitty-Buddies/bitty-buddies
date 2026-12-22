@@ -44,6 +44,32 @@
     matchMedia('(min-width: 1081px)').addEventListener('change', e => { if (e.matches) close(); });
   }
 
+  // ---------- invite links: ?invite=CODE is remembered for the account page ----------
+  try { const inv = new URLSearchParams(location.search).get('invite'); if (inv && /^[A-Za-z0-9]{6}$/.test(inv)) localStorage.setItem('bb-invite', inv.toUpperCase()); } catch { /* private mode */ }
+
+  // ---------- sale banner (set in the Admin Tool) ----------
+  // A strip under the header, and a "% off" tag on each pack in the sale (home page tiles and the packs page).
+  (async () => {
+    let sale = null;
+    try { const r = await fetch('https://bitty-admin.reece-feetenby.workers.dev/app/sale'); if (r.ok) sale = (await r.json()).sale; } catch { return; }
+    if (!sale || !head) return;
+    const left = Math.max(0, Date.parse(sale.until) - Date.now()), days = Math.floor(left / 86400000), hrs = Math.floor(left / 3600000) % 24;
+    const bar = document.createElement('a');
+    bar.className = 'sale-bar'; bar.href = 'packs.html';
+    const t = document.createElement('b'); t.textContent = sale.text;
+    const w = document.createElement('span'); w.textContent = days ? `Ends in ${days} day${days === 1 ? '' : 's'}` : `Ends in ${hrs} hour${hrs === 1 ? '' : 's'}`;
+    bar.append(t, w);
+    head.after(bar);
+    const tag = (host, pct) => { if (!host || host.querySelector('.sale-tag')) return; const s = document.createElement('span'); s.className = 'sale-tag'; s.textContent = `${pct}% off`; host.append(s); };
+    const ready = () => {
+      for (const [id, pct] of Object.entries(sale.packs || {})) {
+        tag(document.querySelector(`#${CSS.escape(id)} .pack-card-head`), pct);
+        const tile = document.querySelector(`a.wk-pack[href$="#${CSS.escape(id)}"] em`); tag(tile, pct);
+      }
+    };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ready); else ready();
+  })();
+
   // ---------- footer ----------
   // The header script runs at the top of the page, before the footer exists, so wait for it.
   const footer = () => {

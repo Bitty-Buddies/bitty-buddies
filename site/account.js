@@ -90,6 +90,22 @@
     for (const id of u.shownBadges || []) { const b = (data.badges || []).find(x => x.id === id); if (b) pb.appendChild(BBBadge(b)); }
     $('show-me').checked = !u.hidden;
 
+    // Invite a friend
+    const inv = data.invite;
+    $('invite').hidden = !inv;
+    if (inv) {
+      $('inv-code').textContent = inv.code; $('inv-reward').textContent = inv.reward;
+      $('inv-count').textContent = inv.count ? `${inv.count} friend${inv.count === 1 ? '' : 's'} joined with your code.` : 'No one has used your code yet.';
+      $('inv-by').hidden = !inv.by;
+      if (inv.by) $('inv-by').textContent = inv.by.paid ? `You joined with ${inv.by.username}'s invite. Thanks!` : `You used ${inv.by.username}'s invite. Your Buddy Bucks arrive once you've played Bitty Hub on your computer.`;
+      $('inv-form').hidden = !inv.canUse;
+      let saved = ''; try { saved = localStorage.getItem('bb-invite') || ''; } catch { /* fine */ }
+      if (inv.canUse && saved && saved !== inv.code && !$('inv-in').value) $('inv-in').value = saved;
+      $('inv-copy').onclick = async () => {
+        const link = `${location.origin}/?invite=${inv.code}`;
+        try { await navigator.clipboard.writeText(`Get Bitty Buddies free and use my invite code ${inv.code} for ${inv.reward} Buddy Bucks: ${link}`); say('Invite copied! Paste it to a friend.', true); } catch { say(`Your invite link: ${link}`, true); }
+      };
+    }
     const devs = data.devices || [], dl = $('dev-list');
     dl.textContent = '';
     $('dev-limit').textContent = data.deviceLimit || 2;
@@ -247,7 +263,8 @@
     for (const b of $('pk-bgs').children) b.setAttribute('aria-checked', String(b.dataset.bg.toUpperCase() === String(draft.bg).toUpperCase()));
     $('pk-bg-any').value = /^#[0-9a-f]{6}$/i.test(draft.bg) ? draft.bg.toLowerCase() : '#8fcbf0';
     for (const b of $('pk-banners').children) b.setAttribute('aria-checked', String(b.dataset.banner === draft.banner));
-    $('pk-clear-banner').hidden = !draft.bannerImg; $('pk-clear-hover').hidden = !draft.hoverImg;
+    $('inv-form').addEventListener('submit', e => { e.preventDefault(); const b = e.submitter || $('inv-form').querySelector('button'); busy(b, async () => { const d = await call('/account/invite/use', 'POST', { code: $('inv-in').value }); try { localStorage.removeItem('bb-invite'); } catch { /* fine */ } render(d); say(d.message, true); }); });
+  $('pk-clear-banner').hidden = !draft.bannerImg; $('pk-clear-hover').hidden = !draft.hoverImg;
     const hp = $('pk-hover-preview'); hp.hidden = !draft.hoverImg; if (draft.hoverImg) hp.style.backgroundImage = `url("${imgOf(u, draft.hoverImg)}")`;
     showBanner(draft.banner, imgOf(u, draft.bannerImg));
   }
