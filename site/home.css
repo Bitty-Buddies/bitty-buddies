@@ -99,3 +99,11 @@ body.wiki .hx .teaser-band { max-width: 1120px; margin: 80px auto 64px; }
 .hx a.hx-btn.go { color: #0D2A07; }
 .hx-end a.hx-btn.go { color: #14182A; }
 @media (max-width: 860px) { .hx-sun { right: 18px; top: auto; bottom: 330px; width: 36px; height: 36px; } }
+
+.hx-free { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.hx-free article { background: var(--deck); padding: 24px; }
+.hx-big { display: block; font-family: var(--px); font-size: 34px; color: var(--gold); margin-bottom: 8px; }
+.hx-free h3 { margin: 0 0 6px; color: #fff; font-size: 19px; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.hx-free h3 small { font-size: 11px; font-weight: 800; padding: 2px 6px; background: #3A2440; color: #FFB3C6; }
+.hx-free p { margin: 0; color: var(--muted); line-height: 1.55; }
+@media (max-width: 860px) { .hx-free { grid-template-columns: 1fr; } }
