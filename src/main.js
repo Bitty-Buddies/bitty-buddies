@@ -1605,7 +1605,8 @@ ipcMain.handle('hub:do', async (_e, { what, value, to } = {}) => {
     if (what === 'pack') { const p = PAID_PACKS.find(x => x.id === v && x.url); if (p) shell.openExternal(p.url); return { ok: true }; }
     if (what === 'update') { checkForUpdates(true); return { ok: true }; }
     if (what === 'restart') { if (readyVersion) setImmediate(() => installUpdate()); return { ok: true }; }
-    if (what === 'show') { if (settings.hidden) SETTERS.hidden(false); saveSettings(); closeHubSoon(); return { ok: true, message: 'Your buddies are out on your desktop.' }; }
+    // Play Bitty Buddies: buddies out, and its dashboard (the Control Centre) opens as its own window.
+    if (what === 'show') { if (settings.hidden) SETTERS.hidden(false); saveSettings(); openShopWindow('play'); closeHubSoon(); return { ok: true, message: 'Your buddies are out on your desktop.' }; }
     if (what === 'sync') { await socialSync(); return { ok: true, state: hubState() }; }
     if (what === 'look') {   // profile picture and banner: saved to your account, so the website shows the same
       const look = value && typeof value === 'object' ? value : {};
