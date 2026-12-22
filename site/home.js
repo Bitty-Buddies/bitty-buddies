@@ -1,5 +1,16 @@
 // The home page: sprite pictures, the "See it live" mode and speed buttons, and the buddy of the day.
+// HUB_LIVE: flip to true when Bitty Hub is published to everyone. It swaps "Coming in the big update" for "New".
+const HUB_LIVE = false;
 (() => {
+  document.body.dataset.hub = HUB_LIVE ? 'live' : 'pre';
+  // The hero's sky follows the visitor's clock, and the taskbar shows the time.
+  const hero = document.querySelector('.hx-hero');
+  if (hero) {
+    const h = new Date().getHours(); hero.dataset.time = h >= 21 || h < 6 ? 'night' : h >= 17 ? 'evening' : 'day';
+    const clock = document.getElementById('hx-clock');
+    const tick = () => { clock.textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); };
+    if (clock) { tick(); setInterval(tick, 15000); }
+  }
   const PX = window.BBPixel;
   const PACKS = {};
   for (const p of window.BBPacks || []) PACKS[p.id] = p;

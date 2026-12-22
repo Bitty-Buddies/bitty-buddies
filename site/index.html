@@ -3,10 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Bitty Buddies: tiny pixel pets for your Windows desktop</title>
-  <meta name="description" content="Free pixel buddies that walk along your taskbar, nap, chase your cursor and play with each other. Packs, what's coming next, and answers to common questions.">
+  <title>Bitty Buddies: free pixel pets for your Windows desktop</title>
+  <meta name="description" content="Free pixel buddies that walk along your taskbar, nap, chase your cursor and throw parties. Plus Bitty Focus, a study timer that grows a grove, Bitty Farm and Bitty Stream for Twitch.">
   <meta property="og:title" content="Bitty Buddies">
-  <meta property="og:description" content="Tiny pixel pets for your Windows desktop.">
+  <meta property="og:description" content="Little pixel friends that live on your desktop. Free for Windows.">
+  <meta name="twitter:card" content="summary_large_image">
   <meta property="og:image" content="banner.png">
   <link rel="icon" href="favicon.ico" sizes="48x48">
   <link rel="icon" href="favicon-32.png" type="image/png" sizes="32x32">
@@ -18,124 +19,101 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500;700&family=Nunito:wght@500;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css?v=202612211230">
+  <link rel="stylesheet" href="home.css?v=202612222300">
 </head>
 <body data-page="home" class="wiki">
   <header id="site-header"></header>
   <script src="chrome.js?v=202612190135"></script>
 
-  <main id="top" class="wk">
-    <!-- hero -->
-    <section class="wk-hero">
-      <div class="wk-hero-copy">
-        <h1>Bitty Buddies<span>tiny pixel pets for your Windows desktop</span></h1>
-        <p class="wk-lede">Free pixel buddies that walk along your taskbar, nap, chase your cursor and play with each other. Everything about the app is on this page: the packs, what's coming next, and answers to the questions people ask most.</p>
-        <div class="wk-cta">
-          <a class="wk-btn go" href="https://github.com/Bitty-Buddies/bitty-buddies/releases/latest/download/Bitty-Buddies-Installer.exe" data-download>
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 20h16"/></svg>Download for Windows</a>
-          <a class="wk-btn" href="packs.html">Browse the packs</a>
-          <a class="wk-btn" href="https://discord.gg/aCHyjABJG7">Join the Discord<span class="discord-count" hidden></span></a>
+  <main id="top" class="wk hx">
+    <!-- hero: a desktop with real buddies on it -->
+    <section class="hx-hero" aria-labelledby="hx-title">
+      <div class="hx-sky" aria-hidden="true"><i class="hx-sun"></i></div>
+      <div class="hx-copy">
+        <p class="hx-kicker"><span class="hx-dot" aria-hidden="true"></span>Free for Windows 10 and 11</p>
+        <h1 id="hx-title">Little pixel friends that live on your desktop.</h1>
+        <p class="hx-lede">They walk along your taskbar, nap, chase your cursor, throw parties and keep you company while you work, study or game. Start with 13 free buddies.</p>
+        <div class="hx-cta">
+          <a class="hx-btn go" href="https://github.com/Bitty-Buddies/bitty-buddies/releases/latest/download/Bitty-Buddies-Installer.exe" data-download>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 20h16"/></svg>Download free</a>
+          <a class="hx-btn" href="#things">See what they do</a>
         </div>
-        <p class="wk-small">Free for Windows 10 and 11, and it updates itself. <a href="https://www.paypal.me/BittyBuddies" rel="noopener" target="_blank">Donations</a> help keep Bitty Buddies going.</p>
-        <p class="wk-small wk-advice"><strong>For your own computer only.</strong> Please don't install it on a work or school computer: organisations often monitor what's installed, so it may be picked up by their IT team. <a href="#a-work">Why?</a></p>
+        <p class="hx-fine">Updates itself. No account needed. <a href="#a-warning">Windows may warn you</a> because the app is new.</p>
+        <p class="hx-fine wk-advice"><strong>For your own computer only.</strong> Please don't install it on a work or school computer: organisations often monitor what's installed, so it may be picked up by their IT team. <a href="#a-work">Why?</a></p>
       </div>
-      <div class="wk-hero-art" aria-hidden="true"><canvas data-sprite="builds/windmill" data-scale="9"></canvas><canvas data-sprite="critters/pup" data-scale="6"></canvas><canvas data-sprite="critters/kit" data-scale="6"></canvas></div>
-    </section>
-
-    <div class="wk-stages">
-      <a class="wk-card" href="#packs"><span class="wk-code free">Free</span><b>Critters and Jolly Winter</b><span>Start with these, no account needed</span></a>
-      <a class="wk-card" href="packs.html"><span class="wk-code paid">Packs</span><b>Fantasy, Server Room, Outbreak</b><span>One key unlocks a pack on your PC</span></a>
-      <a class="wk-card" href="#updates"><span class="wk-code latest">Latest</span><b>Version 1.3.3</b><span>Updates install by themselves</span></a>
-      <a class="wk-card" href="#status"><span class="wk-code next">Coming next</span><b>Bitty Hub</b><span>Bitty Buddies' new home, with friends and chat</span></a>
-    </div>
-
-    <!-- live desktop -->
-    <section id="desktop" class="wk-sec" aria-labelledby="desk-h">
-      <h2 id="desk-h">See it live</h2>
-      <p class="wk-sub">A slice of a desktop with real buddies on it. Click one to make it jump, or pick it up and throw it. Pick a mode to see what they get up to.</p>
-      <div class="wk-panel">
-        <div class="wk-panel-bar">
-          <span class="wk-panel-title">Your desktop</span>
-          <span class="wk-panel-speed">Speed</span>
-          <div class="wk-seg" role="group" aria-label="Speed" id="speed">
-            <button type="button" data-speed="0" aria-pressed="false">Pause</button>
-            <button type="button" data-speed="1" aria-pressed="true">1×</button>
-            <button type="button" data-speed="2" aria-pressed="false">2×</button>
-            <button type="button" data-speed="4" aria-pressed="false">4×</button>
-          </div>
-        </div>
-        <div class="wk-stage" data-mode="calm" id="stage">
-          <canvas id="meadow" data-mode="calm" aria-label="Pixel buddies on a strip of grass. Click one to make it jump, or drag to throw it."></canvas>
-        </div>
-        <div class="wk-panel-foot">
-          <span class="wk-panel-speed">Mode</span>
-          <div class="wk-seg modes" role="group" aria-label="Mode" id="modes">
+      <div class="hx-desk" id="desktop">
+        <div class="hx-try" role="group" aria-label="Pick who's on the desktop">
+          <span>Try</span>
+          <div class="wk-seg modes" id="modes">
             <button type="button" data-mode="calm" aria-pressed="true">Calm</button>
             <button type="button" data-mode="party" aria-pressed="false">Party</button>
             <button type="button" data-mode="outbreak" aria-pressed="false">Outbreak</button>
             <button type="button" data-mode="office" aria-pressed="false">Server Room</button>
           </div>
-          <span class="wk-caption" id="mode-caption" aria-live="polite">Buddies wander, nap and say hello when your cursor comes by.</span>
+          <span class="hx-cap" id="mode-caption" aria-live="polite">Buddies wander, nap and say hello when your cursor comes by.</span>
+        </div>
+        <div class="wk-stage hx-stage" data-mode="calm" id="stage">
+          <canvas id="meadow" data-mode="calm" aria-label="Pixel buddies walking on a strip of grass above a taskbar. Click one to make it jump, or drag to throw it."></canvas>
+        </div>
+        <div class="hx-taskbar" aria-hidden="true">
+          <span class="hx-start"><img src="favicon-32.png" alt="" width="20" height="20"></span>
+          <span class="hx-apps"><i>🌾</i><i>🎯</i><i>📺</i></span>
+          <span class="hx-tray"><canvas data-sprite="critters/pup" data-scale="1"></canvas><span id="hx-clock">12:00</span></span>
         </div>
       </div>
-      <p class="wk-note">A web version of the app. The real buddies live on top of everything on your screen.</p>
     </section>
 
-    <!-- status board -->
-    <section id="status" class="wk-sec" aria-labelledby="status-h">
-      <div class="wk-head"><h2 id="status-h">What's in, what's next</h2><span class="wk-date">Updated December 2026</span><a href="#faq">Read the FAQ</a></div>
-      <div class="wk-board">
-        <div class="wk-col now"><h3>In the app now</h3><ul>
-          <li><strong>13 free Critters</strong> and the free Jolly Winter advent calendar</li>
-          <li><strong>Control Centre</strong> for spawning, plays, hats and settings</li>
-          <li><strong>Buddy Bucks</strong>, friendship levels and the Bitty Shop</li>
-          <li><strong>Paid packs</strong>: Builds, Fantasy Folk, Server Room, Outbreak</li>
-          <li><strong>Accounts</strong> that back up your unlocks and Bucks</li></ul></div>
-        <div class="wk-col soon"><h3>Coming in the big update</h3><ul>
-          <li><strong>Bitty Hub</strong>: the app becomes Bitty Hub, with Bitty Buddies inside. It updates in place and keeps everything you have</li>
-          <li><strong>Friends and chat</strong>: message friends, see what they're playing or listening to, and send a pet over</li>
-          <li><strong>Achievements and badges</strong> on your Hub profile and your account here</li>
-          <li><strong>Show on Discord</strong>: your profile says you're playing Bitty Buddies</li>
-          <li><strong>Skin buddies</strong>: turn a 64×64 skin file into a buddy</li>
-          <li><strong>Friend visits</strong>: swap codes and buddies drop by</li>
-          <li><strong>Reactions</strong>: dancing to music, cheering for games</li>
-          <li><strong>Streamer mode</strong> with chat commands</li>
-          <li><strong>Monthly events</strong> with limited buddies</li>
-          <li><strong>Discord perks</strong>: a members-only buddy and weekly hats</li></ul></div>
+    <!-- quick facts -->
+    <ul class="hx-facts" aria-label="Quick facts">
+      <li><b>13</b> free buddies to start</li>
+      <li><b>100+</b> buddies, builds and plays in packs</li>
+      <li><b>0</b> adverts, ever</li>
+      <li><a href="https://discord.gg/aCHyjABJG7"><b>Discord</b> community<span class="discord-count" hidden></span></a></li>
+    </ul>
+
+    <!-- what they get up to -->
+    <section id="things" class="hx-sec" aria-labelledby="things-h">
+      <h2 id="things-h">What your buddies get up to</h2>
+      <p class="hx-sub">They live on top of everything, so they're there while you work. Click one to say hello.</p>
+      <div class="hx-things">
+        <article><canvas data-sprite="critters/pup" data-scale="5"></canvas><h3>Walk your taskbar</h3><p>Buddies stroll along the bottom of your screen, nap in the sun and come over when your cursor passes by.</p></article>
+        <article><canvas data-sprite="fantasy/bard" data-scale="5"></canvas><h3>Throw parties</h3><p>Start a party, a ball game or a conga line, and everyone joins in. Wizards cast real magic.</p></article>
+        <article><canvas data-sprite="critters/kit" data-scale="5"></canvas><h3>Dress up</h3><p>Hats, outfits and friendship levels. The more time together, the closer you get.</p></article>
+        <article><canvas data-sprite="builds/fountain" data-scale="4"></canvas><h3>Earn Buddy Bucks</h3><p>Your buddies earn coins while they're out, plus a free gift every day. Spend them in the Bitty Shop.</p></article>
+        <article><canvas data-sprite="critters/fox" data-scale="5"></canvas><h3>Have friends over <small data-show="pre">Big update</small></h3><p>Swap friend codes and your friends' buddies drop by your desktop with a gift.</p></article>
+        <article><canvas data-sprite="critters/frog" data-scale="5"></canvas><h3>React to you <small data-show="pre">Big update</small></h3><p>They dance when your music plays, cheer when you game and pause when your PC is locked.</p></article>
       </div>
     </section>
 
-    <!-- the secret teaser stays exactly as it was -->
-    <section class="layer night-layer teaser-band" id="something">
-      <div class="wrap">
-        <p class="kicker">Top secret</p>
-        <h2 class="night-title">Something's coming...</h2>
-        <p class="lede">A secret new pack is on its way. Turn your sound up.</p>
-        <video class="teaser-video" controls playsinline preload="none" poster="media/something-is-coming.jpg?v=1">
-          <source src="media/something-is-coming.mp4?v=1" type="video/mp4">
-        </video>
-        <p class="teaser-note">More clues on the <a href="https://discord.gg/aCHyjABJG7">Discord</a>.</p>
+    <!-- Bitty Hub and its apps -->
+    <section id="hub" class="hx-sec hx-hub" aria-labelledby="hub-h">
+      <div class="hx-hub-head">
+        <p class="hx-badge" data-show="pre">Coming in the big update</p>
+        <p class="hx-badge live" data-show="live">New</p>
+        <h2 id="hub-h">Bitty Hub: one home for your buddies and more</h2>
+        <p class="hx-sub">Your library, a store, friends and chat, achievements and a profile, all in one place. And three free apps that use the buddies you already have.</p>
       </div>
-    </section>
-
-    <!-- how it works -->
-    <section class="wk-sec wk-how" aria-labelledby="how-h">
-      <div>
-        <h2 id="how-h">How it works</h2>
-        <ol class="wk-steps">
-          <li><span>1</span><div><strong>Download and run the installer.</strong> Windows may warn you because the app is new: choose More info, then Run anyway.</div></li>
-          <li><span>2</span><div><strong>Two buddies drop onto your taskbar.</strong> Click the little dog by the clock to open the Control Centre. (After the big update, it opens Bitty Hub.)</div></li>
-          <li><span>3</span><div><strong>Spawn more and start plays</strong> like a party, a ball game or a conga line.</div></li>
-          <li><span>4</span><div><strong>Buddies earn Bucks and friendship</strong> while they're out. Spend Bucks on hats and shop buddies.</div></li>
-          <li><span>5</span><div><strong>Add a pack key</strong> to unlock a whole pack, or sign in and it unlocks by itself.</div></li>
-        </ol>
+      <figure class="hx-shot hx-shot-hub"><img src="media/app-hub.jpg" width="1280" height="800" loading="lazy" alt="Bitty Hub's library: Bitty Buddies, Bitty Farm, Bitty Focus and Bitty Stream, with Play, play time, achievements and Buddy Bucks."></figure>
+      <div class="hx-apps-list">
+        <article class="hx-app">
+          <div><h3><span aria-hidden="true">🎯</span> Bitty Focus</h3>
+          <p>A study and work timer with your buddy at their desk. Tasks, daily habits, a notepad with tabs, rain and forest sounds, and a gentle nudge if you wander off to YouTube.</p>
+          <p>Everything you get done grows a grove: animals, a little village, treehouses and outfits for your buddies. Go fishing on your breaks.</p></div>
+          <figure class="hx-shot"><img src="media/app-focus.jpg" width="960" height="620" loading="lazy" alt="Bitty Focus: a buddy working at a desk, a 25-minute timer, a task list and the grove you're growing."></figure>
+        </article>
+        <article class="hx-app flip">
+          <div><h3><span aria-hidden="true">🌾</span> Bitty Farm</h3>
+          <p>A cosy farm strip that sits above your taskbar. Plant, pick and sell crops, hire your buddies as farmhands, and watch the grove you grew in Bitty Focus come to life.</p></div>
+          <figure class="hx-shot"><img src="media/app-farm-grove.png" width="780" height="236" loading="lazy" alt="Bitty Farm's grove: a treehouse, a cottage, a well and farm animals by a pond." class="px"></figure>
+        </article>
+        <article class="hx-app">
+          <div><h3><span aria-hidden="true">📺</span> Bitty Stream</h3>
+          <p>For streamers: your Twitch chat joins your stream as buddies. They say what chat says, play with !party and !ball, and celebrate subs, raids and bits. Add it to OBS in a minute.</p></div>
+          <figure class="hx-shot"><img src="media/app-stream.jpg" width="1280" height="720" loading="lazy" alt="A stream overlay with chatters' buddies saying hi and a resub alert with confetti."></figure>
+        </article>
       </div>
-      <div class="wk-botd" id="botd">
-        <span class="wk-code next">Buddy of the day</span>
-        <canvas id="botd-art" aria-hidden="true"></canvas>
-        <b id="botd-name">&nbsp;</b>
-        <span id="botd-blurb">&nbsp;</span>
-        <a href="buddybook.html">See every buddy in the Buddy Book</a>
-      </div>
+      <p class="hx-hub-foot" data-show="pre">Bitty Buddies turns into Bitty Hub by itself when the big update lands, keeping everything you have. <a href="https://discord.gg/aCHyjABJG7">Join the Discord</a> to hear first.</p>
+      <p class="hx-hub-foot" data-show="live">Already have Bitty Buddies? It turns into Bitty Hub by itself, keeping everything you have.</p>
     </section>
 
     <!-- packs -->
@@ -154,6 +132,40 @@
         <a href="buddybook.html"><span class="wk-code tool">Tool</span><b>Buddy Book</b><span>Every buddy, searchable</span></a>
         <a href="members.html"><span class="wk-code tool">Tool</span><b>Members</b><span>Other players' collections and badges</span></a>
         <a href="account.html"><span class="wk-code tool">Tool</span><b>Account</b><span>Sign in, redeem a code, see your keys</span></a>
+      </div>
+    </section>
+
+    <!-- the secret teaser stays exactly as it was -->
+    <section class="layer night-layer teaser-band" id="something">
+      <div class="wrap">
+        <p class="kicker">Top secret</p>
+        <h2 class="night-title">Something's coming...</h2>
+        <p class="lede">A secret new pack is on its way. Turn your sound up.</p>
+        <video class="teaser-video" controls playsinline preload="none" poster="media/something-is-coming.jpg?v=1">
+          <source src="media/something-is-coming.mp4?v=1" type="video/mp4">
+        </video>
+        <p class="teaser-note">More clues on the <a href="https://discord.gg/aCHyjABJG7">Discord</a>.</p>
+      </div>
+    </section>
+
+    <!-- how it works -->
+    <section class="wk-sec wk-how hx-how" aria-labelledby="how-h">
+      <div>
+        <h2 id="how-h">How it works</h2>
+        <ol class="wk-steps">
+          <li><span>1</span><div><strong>Download and run the installer.</strong> Windows may warn you because the app is new: choose More info, then Run anyway.</div></li>
+          <li><span>2</span><div><strong>Two buddies drop onto your taskbar.</strong> Click the little dog by the clock to open the Control Centre. (After the big update, it opens Bitty Hub.)</div></li>
+          <li><span>3</span><div><strong>Spawn more and start plays</strong> like a party, a ball game or a conga line.</div></li>
+          <li><span>4</span><div><strong>Buddies earn Bucks and friendship</strong> while they're out. Spend Bucks on hats and shop buddies.</div></li>
+          <li><span>5</span><div><strong>Add a pack key</strong> to unlock a whole pack, or sign in and it unlocks by itself.</div></li>
+        </ol>
+      </div>
+      <div class="wk-botd" id="botd">
+        <span class="wk-code next">Buddy of the day</span>
+        <canvas id="botd-art" aria-hidden="true"></canvas>
+        <b id="botd-name">&nbsp;</b>
+        <span id="botd-blurb">&nbsp;</span>
+        <a href="buddybook.html">See every buddy in the Buddy Book</a>
       </div>
     </section>
 
@@ -212,6 +224,16 @@
           <div><dt>Will it slow my PC down?</dt><dd>No. Buddies pause when your PC is locked, and you can hide them from the tray.</dd></div>
         </dl>
       </div>
+    </section>
+
+    <!-- last call -->
+    <section class="hx-end" aria-labelledby="end-h">
+      <canvas data-sprite="critters/pup" data-scale="7" aria-hidden="true"></canvas>
+      <div>
+        <h2 id="end-h">Your first buddy is waiting</h2>
+        <p>Free, for Windows 10 and 11. Two buddies drop onto your taskbar the moment it's installed.</p>
+      </div>
+      <a class="hx-btn go" href="https://github.com/Bitty-Buddies/bitty-buddies/releases/latest/download/Bitty-Buddies-Installer.exe" data-download>Download free</a>
     </section>
   </main>
 
