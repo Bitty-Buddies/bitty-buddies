@@ -1716,7 +1716,10 @@ async function deviceCheck({ work = null, timeout = 10000 } = {}) {
     const res = await net.fetch(`${ACCOUNT_API}/device/check`, {
       method: 'POST', signal: AbortSignal.timeout(timeout),
       headers: { 'content-type': 'application/json', ...(account ? { authorization: `Bearer ${account.token}` } : {}) },
-      body: JSON.stringify({ hwid: hw, ver: app.getVersion(), keys: licence.ids(), name: require('os').hostname().slice(0, 40), work, integrity: await integrity.report() })
+      body: JSON.stringify({ hwid: hw, ver: app.getVersion(), keys: licence.ids(), name: require('os').hostname().slice(0, 40), work, integrity: await integrity.report(),
+        parts: await device.parts(app.getPath('userData')),
+        packs: settings ? PACKS.filter(p => p.licensed && packUnlocked(p)).map(p => p.id) : [],          // anti-cheat: the server checks keys cover these
+        wallet: wallet ? { dev: wallet.device, earned: wallet.earned[wallet.device] || 0, minutes: settings.minutesUsed || 0 } : null })
     });
     const d = await res.json().catch(() => null);
     if (!res.ok || !d) return null;
@@ -1736,6 +1739,17 @@ function applyDevice(d) {
     blockedDialog(d.reason); app.quit(); return true;
   }
   if (settings.deviceBlock) { delete settings.deviceBlock; saveSettings(); }
+  // Too old a version: update now.
+  if (d.tooOld && !applyDevice.toldOld) {
+    applyDevice.toldOld = true;
+    dialog.showMessageBox({ type: 'info', title: 'Bitty Hub', message: 'Bitty Hub needs to update', detail: `This version is too old to keep using. Bitty Hub is downloading version ${d.tooOld} or newer now, and will ask you to restart when it's ready.` });
+    checkForUpdates(true);
+  }
+  // Buddy Bucks the server can't account for (an edited wallet): put this PC's earnings back to what's possible.
+  if (d.bucksCap && wallet && d.bucksCap.dev === wallet.device && (wallet.earned[wallet.device] || 0) > d.bucksCap.allow) {
+    wallet.earned[wallet.device] = Math.max(0, Math.floor(d.bucksCap.allow));
+    walletChanged(); saveWallet(); updateBucksLabel();
+  }
   if (account && (d.account === 'pending' || d.account === 'blocked')) {
     signOutRemote(account.token); account = null; saveAccount(); buildTrayMenu();
     const n = d.limits && d.limits.account || 2;

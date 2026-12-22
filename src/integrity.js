@@ -9,6 +9,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { app } = require('electron');
+const { execFile } = require('child_process');
 
 const flags = new Set();
 let asarHash = '', hashing = Promise.resolve();
@@ -41,6 +42,27 @@ function start() {
   });
   const asar = path.join(process.resourcesPath, 'app.asar');
   hashing = hashFile(asar).then(h => { asarHash = h; });
+  if (process.platform === 'win32') {
+    setTimeout(checkSigner, 20000);
+    setTimeout(scanTools, 60000); setInterval(scanTools, 10 * 60000);
+  }
+}
+
+// Is Bitty Hub.exe still signed by us? Unsigned is fine (a build where signing failed); signed by someone else isn't.
+function checkSigner() {
+  const ps = `$s=Get-AuthenticodeSignature -LiteralPath '${process.execPath.replace(/'/g, "''")}'; if ($s.SignerCertificate) { $s.SignerCertificate.Subject } else { 'UNSIGNED' }`;
+  execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { timeout: 20000, windowsHide: true }, (err, out = '') => {
+    const subj = String(out).trim();
+    if (!err && subj && subj !== 'UNSIGNED' && !/O=Bitty Buddies/i.test(subj) && !/CN=Bitty Buddies/i.test(subj)) flag('other-signer');
+  });
+}
+// Well-known cheat and memory-editing tools running alongside Bitty Hub.
+const TOOLS = /^(cheatengine.*|cheat engine.*|x64dbg|x32dbg|x96dbg|ollydbg|dnspy|dnspy-x86|ida|ida64|idaq|idaq64|artmoney.*|squalr|scylla.*|extremeinjector.*)\.exe$/i;
+function scanTools() {
+  execFile('tasklist', ['/fo', 'csv', '/nh'], { timeout: 15000, windowsHide: true, maxBuffer: 4 * 1024 * 1024 }, (err, out = '') => {
+    if (err) return;
+    for (const line of String(out).split(/\r?\n/)) { const name = (line.split('","')[0] || '').replace(/^"/, ''); if (TOOLS.test(name)) { flag('cheat-tool'); return; } }
+  });
 }
 
 // Sent with each device check-in.
