@@ -197,7 +197,7 @@
   const APPS = {
     farm: { name: 'Bitty Farm', tag: 'Grow crops above your taskbar. Hire your buddies as farmhands and they pick for you, even while the app is closed.', bg: 'linear-gradient(180deg,#7CC8F2 0%,#CDEFFB 55%,#6CBE4E 55%,#4E9A33 100%)', art: ['builds/windmill', 'critters/pup', 'critters/kit'],
       packs: 'Farm packs are coming: seasonal crops, barns, animals and decorations.', play: 'Open the farm' },
-    focus: { name: 'Bitty Focus', tag: 'A focus timer with a buddy who levels up while you work, and gives you a nudge if you wander off to YouTube.', bg: 'linear-gradient(180deg,#2B2F57,#3B3F7A)', art: ['critters/owl', 'critters/pup'],
+    focus: { name: 'Bitty Focus', tag: 'A focus timer, tasks, habits and a notepad, with a buddy who keeps you on track. Everything you get done grows a grove in Bitty Farm.', bg: 'linear-gradient(180deg,#2B2F57,#3B3F7A)', art: ['critters/owl', 'critters/pup'],
       packs: 'Focus packs are coming: cosy desks, themes and relaxing sounds.', play: 'Open Bitty Focus' },
     stream: { name: 'Bitty Stream', tag: 'Buddies on your Twitch stream. Chatters type !join to walk on screen as a buddy, and subs, raids and bits get alerts.', bg: 'linear-gradient(120deg,#3A2470,#6441A5)', art: ['critters/fox', 'critters/frog', 'critters/duck'],
       packs: 'Stream packs are coming: more avatars for your chat and new alert styles.', play: 'Set up the overlay' }
@@ -229,7 +229,7 @@
     over.append(t, act); h.append(art, over);
     const chips = el('div', 'chips');
     const stats = appId === 'farm' ? [['Coins', (A.coins || 0).toLocaleString('en-GB')], ['Plots', `${A.plots || 4} of 12`], ['Ready to pick', String(A.ready || 0)], ['Crops picked', (A.harvests || 0).toLocaleString('en-GB')], ['Farmhands', String(A.hands || 0)]]
-      : appId === 'focus' ? [['Today', `${A.today || 0} min`], ['Streak', `${A.streak || 0} days`], ['Total', `${A.hours || 0} hours`], ['Sessions', String(A.sessions || 0)], ['Buddy level', String(A.level || 1)]]
+      : appId === 'focus' ? [['Grove level', String(A.grove || 1)], ['Today', `${A.today || 0} min`], ['Streak', `${A.streak || 0} days`], ['Total', `${A.hours || 0} hours`], ['Sessions', String(A.sessions || 0)], ['Buddy level', String(A.level || 1)]]
       : [['Chat', A.twitch === 'connected' ? `Connected to ${A.channel}` : 'Not connected'], ['Overlay', A.overlays ? 'Open in OBS' : 'Not open yet'], ['On stream now', String(A.live || 0)], ['Chatters joined', String(A.joined || 0)]];
     for (const [k, v] of stats) { const c = el('span', 'chip pix', k); c.prepend(el('b', null, v)); chips.append(c); }
     const cols = el('div', 'cols'), main = el('div'), side = el('div');
@@ -240,8 +240,8 @@
     for (const a of [...got, ...list.filter(x => x.locked)]) { const d = el('div', 'badge pix' + (a.locked ? ' locked' : '')); const tt = el('div'); tt.append(el('b', null, a.name), el('span', null, a.desc)); d.append(el('span', 'ic pix', a.icon), tt); g.append(d); }
     ach.append(g); main.append(ach);
     const how = el('div', 'card pix'); how.append(el('h3', null, 'How it works'));
-    const steps = appId === 'farm' ? ['Pick a seed at the bottom of the farm and click an empty plot to plant it.', 'Click ripe crops (they sparkle) or press Pick all to sell them for coins.', 'Spend coins in the Shop on more plots, faster crops and better prices.', 'Hire a buddy as a farmhand: each one looks after 4 plots, even while you’re away.', 'Every 50 coins you earn is a Buddy Buck too.']
-      : appId === 'focus' ? ['Add what you’re working on, then press Start focus.', 'Your buddy sits at their desk while you focus, then takes a walk on your break.', 'Wander off to YouTube or a game? Your buddy notices and nudges you back.', 'Every focused minute is XP for your buddy, and each session earns 5 Buddy Bucks.', 'Press Mini for a small timer that stays on top.']
+    const steps = appId === 'farm' ? ['Pick a seed at the bottom of the farm and click an empty plot to plant it.', 'Click ripe crops (they sparkle) or press Pick all to sell them for coins.', 'Spend coins in the Shop on more plots, faster crops and better prices.', 'Hire a buddy as a farmhand: each one looks after 4 plots, even while you’re away.', 'Every 50 coins you earn is a Buddy Buck too.', 'Press Grove to see the grove you grow by focusing in Bitty Focus.']
+      : appId === 'focus' ? ['Add what you’re working on, then press Start focus. Pick a layout (Focus, Study, Planning…) or make your own.', 'Focusing, finishing tasks and ticking habits grow your grove in Bitty Farm: animals, a village, treehouse looks and outfits for your buddies.', 'On breaks, go fishing with the bait you earned and fill your fish album.', 'Wander off to YouTube or a game? Your buddy notices and nudges you back.', 'Turn on rain, birds or a campfire, and set a daily goal and gentle reminders.']
       : ['Type your Twitch channel and press Connect. You don’t need to sign in.', 'Copy the overlay address into an OBS Browser source (1920 × 1080).', 'Chatters type !join to get a buddy with their name above it.', 'Their chat messages pop up as speech bubbles, and !jump, !dance and !wave work too.', 'Subs, gift subs, raids and bits get their own alerts.'];
     const ol = el('ol'); ol.style.cssText = 'margin:0;padding-left:20px;display:grid;gap:6px'; for (const x of steps) ol.append(el('li', null, x)); how.append(ol);
     side.append(how);

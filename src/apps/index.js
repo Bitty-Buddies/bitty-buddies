@@ -113,6 +113,7 @@ module.exports = function setupApps(ctx) {
       skins: () => S().skins || [],
       ach: a => ach(id, a), achView: () => achView(id),
       url: file => `${SCHEME}://${id}/${file}`,
+      openApp: other => open(other), hasApp: other => !!installed()[other],
       handle: (name, fn) => { ipcMain.handle(name, fn); rec.handles.push(name); },
       every: (fn, ms) => { rec.timers.push(setInterval(fn, ms)); },
       later: (fn, ms) => { rec.timers.push(setTimeout(fn, ms)); }

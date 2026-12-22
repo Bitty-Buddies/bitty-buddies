@@ -1,10 +1,11 @@
 // Bitty Farm window: draws the farm and sends what you click to the app, which keeps the save.
 (() => {
-  const F = window.BBFarm, PX = window.BBPixel, $ = id => document.getElementById(id);
+  const F = window.BBFarm, PX = window.BBPixel, G = window.BBGrove, $ = id => document.getElementById(id);
   const cv = $('scene'), c = cv.getContext('2d');
   const RM = window.matchMedia('(prefers-reduced-motion: reduce)');
   const REG = {}, GRID = new Map();
-  let S = null, tab = 'up', toastT = 0;
+  let S = null, tab = 'up', toastT = 0, view = 'fields';
+  const critters = [];      // grove animals wandering about
   const floats = [];       // "+12" coins rising
   const hands = [];        // farmhands walking about
   const X0 = 50, PW = 16, GAP = 1, SOIL_Y = 39;
@@ -22,7 +23,7 @@
     let g; try { g = PX.drawItem(def, { pose, frame, blink: false, power: 'on', net: true }); } catch { g = PX.drawItem(def, { pose: 'idle', frame: 0, blink: false, power: 'on', net: true }); }
     const o = document.createElement('canvas'); o.width = def.w; o.height = def.h; const x = o.getContext('2d');
     g.forEach((row, y) => row.forEach((col, i) => { if (col) { x.fillStyle = col; x.fillRect(i, y, 1, 1); } }));
-    const r = { cv: o, def }; GRID.set(key, r); return r;
+    const r = { cv: o, def, head: G.headOf(g) }; GRID.set(key, r); return r;
   }
 
   const addSkins = s => { if (!window.BBSkin) return; for (const sk of s.skins || []) if (BBSkin.valid(sk.parts)) REG[`skins/${sk.id}`] = PX.withDefaults(BBSkin.makeItem(sk.name, sk.parts)); };
@@ -68,6 +69,51 @@
     if (h < 8) return ['#F7B9A0', '#CDEFFB', false];
     return ['#7CC8F2', '#CDEFFB', false];
   }
+  function outfitOn(id, gr, x, top, s, flip) {
+    const fit = S.grove && S.grove.outfits[id]; if (!fit) return;
+    const hx = flip ? gr.def.w * s - gr.head.cx * s : gr.head.cx * s;
+    G.drawOutfit(c, fit, x + hx, top + gr.head.top * s, s);
+  }
+  // ---------- the grove (grown by Bitty Focus) ----------
+  function drawGrove(now, night) {
+    const g = S.grove, W = cv.width;
+    // the pond
+    c.fillStyle = '#3C8FD0'; c.fillRect(206, 39, 50, 9); c.fillStyle = '#2A6FA8'; c.fillRect(208, 43, 46, 5); c.fillStyle = '#5DAA3F'; c.fillRect(204, 38, 54, 1);
+    if (!RM.matches) { c.fillStyle = 'rgba(255,255,255,.5)'; c.fillRect(210 + (now / 80) % 40, 41, 4, 1); }
+    if (g.fish && !RM.matches) { const p = (now % 7000) / 700; if (p < 1) { const fx = 222 + p * 14, fy = 40 - Math.sin(p * Math.PI) * 7; c.fillStyle = '#F28C28'; c.fillRect(fx, fy, 4, 2); c.fillRect(fx - 1, fy, 1, 1); } }
+    // buildings along the back
+    const back = g.buildings.filter(b => b !== 'bridge');
+    let bx = 44;
+    c.save();
+    for (const b of back) { const w = G.BUILDINGS[b].w; if (bx + w * 0.75 > 202) break; c.save(); c.translate(bx, 36); c.scale(0.75, 0.75); G.drawBuilding(c, b, 0, 0, now, night); c.restore(); bx += w * 0.75 + 3; }
+    c.restore();
+    if (g.buildings.includes('bridge')) G.drawBuilding(c, 'bridge', 222, 45, now, night);
+    // treehouse and your focus buddy
+    G.drawTreehouse(c, g.treehouse, 2, 48, now, night);
+    const gr = grid(g.buddy, 'sit', 0);
+    if (gr) { const s = Math.min(1, 14 / gr.def.h), dw = gr.def.w * s, dh = gr.def.h * s; c.drawImage(gr.cv, 32, 48 - dh, dw, dh); outfitOn(g.buddy, gr, 32, 48 - dh, s, false); }
+    // animals wander about
+    while (critters.length < g.animals.length) critters.push({ id: g.animals[critters.length], x: 44 + Math.random() * 150, dir: Math.random() < 0.5 ? -1 : 1, walk: 0, next: 0 });
+    critters.length = g.animals.length;
+    critters.forEach((a, i) => {
+      a.id = g.animals[i];
+      if (!RM.matches) {
+        if (now > a.next) { a.walk = Math.random() < 0.6 ? 1 : 0; a.dir = Math.random() < 0.5 ? -1 : 1; a.next = now + 1500 + Math.random() * 4000; }
+        if (a.walk) { a.x += a.dir * 0.35; if (a.x < 42) { a.x = 42; a.dir = 1; } if (a.x > 192) { a.x = 192; a.dir = -1; } }
+      }
+      G.drawAnimal(c, a.id, Math.round(a.x), 48 - (i % 3), a.walk ? Math.floor(now / 200) : 0, a.dir < 0);
+    });
+    // weather (a perk)
+    if (g.weather && !RM.matches) {
+      const m = new Date().getMonth(), snow = m === 11 || m <= 1, on = Math.floor(now / 90000) % 3 === 0;
+      if (on) { c.fillStyle = snow ? 'rgba(255,255,255,.9)' : 'rgba(170,210,255,.7)'; for (let i = 0; i < 40; i++) { const x = (i * 37 + now / (snow ? 60 : 12)) % W, y = (i * 23 + now / (snow ? 40 : 6)) % 50; c.fillRect(x, y, 1, snow ? 1 : 2); } }
+    }
+    if (g.level <= 1 && !g.animals.length) {
+      c.fillStyle = 'rgba(20,24,42,.7)'; c.fillRect(58, 8, 150, 17);
+      c.fillStyle = '#FFFFFF'; c.font = 'bold 6px sans-serif'; c.fillText(g.hasFocus ? 'Focus in Bitty Focus to grow your grove!' : 'Get Bitty Focus to grow your grove!', 63, 15);
+      c.fillStyle = '#CFEFC2'; c.font = '5px sans-serif'; c.fillText('Animals, a village, outfits and more unlock as it grows.', 63, 22);
+    }
+  }
   function draw() {
     if (!S) return;
     const now = Date.now(), W = cv.width, H = cv.height, hr = new Date().getHours();
@@ -79,6 +125,7 @@
     c.fillStyle = night ? '#2C4A3A' : '#8CCB5E'; c.beginPath(); c.moveTo(0, 30); for (let x = 0; x <= W; x += 10) c.lineTo(x, 28 - 3 * Math.sin(x / 23)); c.lineTo(W, 34); c.lineTo(0, 34); c.fill();
     c.fillStyle = night ? '#2F5E2A' : '#6CBE4E'; c.fillRect(0, 33, W, H - 33);
     c.fillStyle = night ? '#26501F' : '#5DAA3F'; for (let x = 2; x < W; x += 9) c.fillRect(x, 47 + (x % 3), 3, 1);
+    if (view === 'grove' && S.grove) { drawGrove(now, night); return; }
     // farmhouse
     const house = grid('builds/windmill');
     if (house) { const s = Math.min(1, 34 / house.def.h); c.drawImage(house.cv, 4, 43 - house.def.h * s, house.def.w * s, house.def.h * s); }
@@ -100,6 +147,7 @@
       const gr = grid(h.id, h.walking ? 'walk' : 'idle', h.walking ? Math.floor(now / 220) % 2 : 0); if (!gr) continue;
       const s = Math.min(1, 18 / gr.def.h), dw = gr.def.w * s, dh = gr.def.h * s, y = SOIL_Y + 6 - dh;
       c.save(); if (h.dir < 0) { c.translate(h.x + dw, y); c.scale(-1, 1); c.drawImage(gr.cv, 0, 0, dw, dh); } else c.drawImage(gr.cv, h.x, y, dw, dh); c.restore();
+      outfitOn(h.id, gr, h.x, y, s, h.dir < 0);
     }
     // floating coins
     for (let i = floats.length - 1; i >= 0; i--) {
@@ -195,12 +243,18 @@
     return i;
   }
   cv.addEventListener('click', e => {
+    if (view === 'grove') { window.farm.win('focus'); return; }
     const i = plotAt(e); if (i < 0) return;
     if (i < S.plots.length) act({ act: 'plot', plot: i });
     else if (i === S.plots.length) { tab = 'up'; openShop(true); }
   });
   cv.addEventListener('mousemove', e => {
-    const i = plotAt(e), tip = $('tip');
+    const tip = $('tip');
+    if (view === 'grove') {
+      const g = S.grove; tip.textContent = `Grove level ${g.level} · ${g.animals.length} animals · ${g.buildings.length} buildings. ${g.hasFocus ? 'Click to open Bitty Focus.' : 'Grown by Bitty Focus.'}`;
+      tip.hidden = false; tip.style.left = `${Math.min(e.clientX + 12, innerWidth - tip.offsetWidth - 6)}px`; tip.style.top = `${Math.max(36, e.clientY - 30)}px`; return;
+    }
+    const i = plotAt(e);
     if (!S || i < 0 || i > S.plots.length) { tip.hidden = true; return; }
     const p = S.plots[i], now = Date.now(); let t;
     if (!p) t = `Dig a new plot: ${F.plotCost(S.plots.length).toLocaleString('en-GB')} coins`;
@@ -212,6 +266,7 @@
   cv.addEventListener('mouseleave', () => { $('tip').hidden = true; });
   function openShop(on) { $('shop').hidden = !on; $('shopBtn').setAttribute('aria-expanded', String(on)); $('shopBtn').textContent = on ? 'Back to farm' : 'Shop'; window.farm.win('shop', on); if (on) renderShop(); }
   $('shopBtn').onclick = () => openShop($('shop').hidden);
+  $('groveBtn').onclick = () => { view = view === 'grove' ? 'fields' : 'grove'; $('groveBtn').setAttribute('aria-pressed', String(view === 'grove')); cv.setAttribute('aria-label', view === 'grove' ? 'Your grove. Grown by focusing in Bitty Focus.' : 'Your farm. Click a plot to plant or pick.'); for (const id of ['plantAll', 'pickAll']) $(id).hidden = view === 'grove'; $('seeds').hidden = view === 'grove'; draw(); };
   for (const b of document.querySelectorAll('.tabs button')) b.onclick = () => { tab = b.dataset.tab; renderShop(); };
   $('plantAll').onclick = () => act({ act: 'plant-all' });
   $('pickAll').onclick = async () => { const before = S.plots.map((p, i) => (p.crop && F.ripe(S, p, Date.now()) ? i : -1)).filter(i => i >= 0); const r = await act({ act: 'harvest-all' }); if (r.coins) for (const i of before) floats.push({ n: F.price(S, S.plots[i] && S.plots[i].crop || 'carrot'), x: X0 + i * (PW + GAP) + 2, t: Date.now() }); };

@@ -11,105 +11,215 @@
     html, body { margin: 0; min-height: 100%; background: var(--ink); color: var(--text); font: 14px/1.45 "Segoe UI", system-ui, sans-serif; }
     body.break { --mode: var(--grass); } body.ready { --mode: var(--sky); }
     button { font: inherit; color: inherit; cursor: pointer; border: 0; }
+    button:disabled { opacity: .45; cursor: default; }
     button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--sky); outline-offset: 2px; }
-    main { padding: 14px 16px 22px; display: grid; gap: 14px; }
+    .top { position: sticky; top: 0; z-index: 5; display: flex; gap: 6px; align-items: center; padding: 8px 12px; background: #10131F; border-bottom: 1px solid #0A0C14; }
+    .top label { font-size: 12px; color: var(--muted); }
+    .top .grow { flex: 1; }
+    main { padding: 12px; display: grid; gap: 12px; align-items: start; }
+    body.wide main { grid-template-columns: 1fr 1fr; }
+    body.wide .panel[data-id="timer"] { grid-row: span 2; }
+    .panel { background: var(--deck); padding: 12px 14px; min-width: 0; }
+    .panel h2 { margin: 0 0 8px; font-size: 15px; color: #fff; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+    .panel h2 small { color: var(--muted); font-weight: 400; font-size: 12px; }
+    .panel[data-id="timer"] { padding: 0 0 14px; background: none; }
     .scene { position: relative; height: 150px; background: linear-gradient(180deg, #2B2F57, #3B3F7A); overflow: hidden; }
     body.break .scene { background: linear-gradient(180deg, #7CC8F2, #CDEFFB 68%, #6CBE4E 68%); }
     .scene canvas { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
     .lvl { position: absolute; left: 10px; top: 8px; right: 10px; display: flex; align-items: center; gap: 8px; font-size: 12px; color: #fff; text-shadow: 0 1px 2px #000; }
     .lvl b { padding: 1px 8px; background: var(--gold); color: var(--ink); text-shadow: none; }
-    .xpbar { flex: 1; height: 6px; background: rgba(0,0,0,.35); } .xpbar span { display: block; height: 100%; background: var(--gold); }
+    .bar { flex: 1; height: 6px; background: rgba(0,0,0,.35); } .bar span { display: block; height: 100%; background: var(--gold); }
     .bubble { position: absolute; right: 12px; bottom: 12px; max-width: 70%; padding: 6px 10px; background: #fff; color: var(--ink); font-weight: 700; font-size: 13px; }
-    .timer { text-align: center; }
-    .mode { font-weight: 800; color: var(--mode); letter-spacing: .02em; }
+    .timer { text-align: center; padding-top: 8px; }
+    .mode { font-weight: 800; color: var(--mode); }
     .clock { font: 800 64px/1.1 "Segoe UI", system-ui, sans-serif; color: #fff; font-variant-numeric: tabular-nums; }
     .dots { display: flex; justify-content: center; gap: 6px; margin: 4px 0 10px; } .dots i { width: 10px; height: 10px; background: var(--line); } .dots i.on { background: var(--mode); }
     .ctl { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; }
-    .btn { min-height: 40px; padding: 0 18px; background: var(--raised); font-weight: 700; color: #fff; }
-    .btn:hover { filter: brightness(1.12); }
+    .goal { margin: 12px auto 0; max-width: 320px; font-size: 12px; color: var(--muted); }
+    .goal .bar { height: 8px; margin-top: 4px; background: var(--raised); } .goal .bar span { background: var(--grass); }
+    .btn { min-height: 36px; padding: 0 14px; background: var(--raised); font-weight: 700; color: #fff; }
+    .btn:hover:not(:disabled) { filter: brightness(1.12); }
     .btn.go { background: var(--mode); color: var(--ink); }
-    .card { background: var(--deck); padding: 12px 14px; }
-    .card h2 { margin: 0 0 8px; font-size: 15px; color: #fff; display: flex; justify-content: space-between; align-items: baseline; }
-    .card h2 small { color: var(--muted); font-weight: 400; font-size: 12px; }
-    .add { display: flex; gap: 6px; margin-bottom: 6px; }
-    input[type="text"], input[type="number"], select, textarea { background: var(--ink); color: #fff; border: 1px solid var(--line); font: inherit; padding: 6px 8px; }
+    .btn.small { min-height: 28px; padding: 0 10px; font-size: 12px; }
+    .add { display: flex; gap: 6px; margin-bottom: 6px; flex-wrap: wrap; }
+    input[type="text"], input[type="number"], input[type="time"], select, textarea { background: var(--ink); color: #fff; border: 1px solid var(--line); font: inherit; padding: 6px 8px; }
     input[type="text"] { flex: 1; min-width: 0; }
     ul { list-style: none; margin: 0; padding: 0; }
-    .task { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--line); }
-    .task:first-child { border-top: 0; }
-    .task label { flex: 1; display: flex; gap: 8px; align-items: center; cursor: pointer; overflow-wrap: anywhere; }
-    .task.done label span { text-decoration: line-through; color: var(--muted); }
-    .task button { background: none; color: var(--muted); min-width: 28px; min-height: 28px; }
-    .task button:hover { color: var(--berry); }
+    .row { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--line); }
+    .row:first-child { border-top: 0; }
+    .row label { flex: 1; display: flex; gap: 8px; align-items: center; cursor: pointer; overflow-wrap: anywhere; min-width: 0; }
+    .row.done label span { text-decoration: line-through; color: var(--muted); }
+    .row .x { background: none; color: var(--muted); min-width: 28px; min-height: 28px; }
+    .row .x:hover { color: var(--berry); }
+    .muted { color: var(--muted); }
+    .streak { font-size: 12px; color: var(--gold); white-space: nowrap; }
+    .week7 { display: flex; gap: 2px; } .week7 i { width: 7px; height: 7px; background: var(--line); } .week7 i.on { background: var(--grass); }
+    .tabs { display: flex; gap: 2px; flex-wrap: wrap; margin-bottom: 6px; }
+    .tabs button { padding: 5px 10px; background: var(--raised); color: var(--muted); font-size: 13px; }
+    .tabs button[aria-selected="true"] { background: var(--ink); color: #fff; box-shadow: inset 0 2px 0 var(--sky); }
+    textarea.note { width: 100%; min-height: 220px; resize: vertical; line-height: 1.5; }
     .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }
     .stat { background: var(--raised); padding: 8px; text-align: center; } .stat b { display: block; color: #fff; font-size: 18px; } .stat span { font-size: 11px; color: var(--muted); }
     .week { display: flex; align-items: flex-end; gap: 6px; height: 80px; }
     .week div { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; height: 100%; justify-content: flex-end; font-size: 10px; color: var(--muted); }
     .week i { width: 100%; background: var(--berry); min-height: 2px; }
+    .heat { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; margin-top: 10px; max-width: 240px; } .heat i { aspect-ratio: 1; background: var(--raised); }
+    .snd { display: grid; grid-template-columns: 28px 1fr 120px; gap: 6px 8px; align-items: center; }
+    .snd input[type="range"] { width: 100%; accent-color: var(--grass); }
+    .grove-top { display: flex; align-items: center; gap: 10px; }
+    .grove-top .lv { font: 800 26px/1 "Segoe UI", system-ui; color: var(--grass); }
+    .next { margin: 8px 0; padding: 8px 10px; background: var(--raised); font-size: 13px; }
+    .tip { padding: 8px 10px; background: #233322; color: #CFEFC2; font-size: 13px; margin: 8px 0; }
+    .pick { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; align-items: center; margin-top: 8px; font-size: 13px; }
+    .log li { font-size: 12px; color: var(--muted); padding: 2px 0; }
+    .pond { position: relative; height: 120px; background: linear-gradient(180deg, #7CC8F2 0%, #CDEFFB 30%, #6CBE4E 30%, #4E9A33 42%, #3C8FD0 42%, #2A6FA8 100%); overflow: hidden; }
+    .pond canvas { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
+    .fishmsg { margin: 8px 0; min-height: 22px; font-weight: 700; }
+    .album { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px; margin-top: 8px; }
+    .album div { background: var(--raised); padding: 6px; text-align: center; font-size: 11px; color: var(--muted); }
+    .album canvas { width: 42px; height: 42px; image-rendering: pixelated; display: block; margin: 0 auto 2px; }
+    .album b { display: block; color: #fff; font-size: 12px; }
+    .album .r-l b { color: var(--gold); } .album .r-r b { color: var(--sky); }
+    .album .no canvas { filter: brightness(0) opacity(.35); }
+    .lay li { display: flex; align-items: center; gap: 6px; padding: 3px 0; } .lay li label { flex: 1; }
     .set { display: grid; grid-template-columns: 1fr auto; gap: 8px 10px; align-items: center; }
     .set input[type="number"] { width: 70px; }
-    textarea { width: 100%; min-height: 54px; resize: vertical; }
     details summary { cursor: pointer; font-weight: 700; color: #fff; }
-    /* mini mode */
-    body.mini main { padding: 6px; gap: 0; }
-    body.mini .card, body.mini .scene, body.mini .dots { display: none; }
+    textarea.list { width: 100%; min-height: 54px; resize: vertical; }
+    /* small timer that stays on top */
+    body.mini .top, body.mini .panel:not([data-id="timer"]), body.mini .scene, body.mini .dots, body.mini .goal { display: none !important; }
+    body.mini main { padding: 6px; }
     body.mini .clock { font-size: 40px; }
-    body.mini .btn { min-height: 30px; padding: 0 10px; font-size: 12px; }
+    body.mini .btn { min-height: 28px; padding: 0 10px; font-size: 12px; }
     @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
   </style>
 </head>
 <body class="ready">
-  <main>
-    <div class="scene" id="sceneBox">
-      <canvas id="scene" width="140" height="50" aria-hidden="true"></canvas>
-      <div class="lvl"><b id="lvl">Level 1</b><span id="title"></span><div class="xpbar" aria-hidden="true"><span id="xp"></span></div></div>
-      <div class="bubble" id="bubble" role="status" hidden></div>
-    </div>
-    <section class="timer" aria-labelledby="mode">
-      <div class="mode" id="mode">Ready</div>
-      <div class="clock" id="clock" role="timer" aria-live="off">25:00</div>
-      <div class="dots" id="dots" aria-hidden="true"></div>
-      <div class="ctl">
-        <button class="btn go" type="button" id="start">Start focus</button>
-        <button class="btn" type="button" id="pause" hidden>Pause</button>
-        <button class="btn" type="button" id="skip" hidden>Skip</button>
-        <button class="btn" type="button" id="stop" hidden>Stop</button>
-        <button class="btn" type="button" id="mini" aria-pressed="false" title="A small timer that stays on top">Mini</button>
+  <div class="top">
+    <label for="preset">Layout</label>
+    <select id="preset" aria-label="Layout"></select>
+    <button class="btn small" type="button" id="editLay" aria-expanded="false">Edit</button>
+    <span class="grow"></span>
+    <button class="btn small" type="button" id="wide" aria-pressed="false" title="Two columns">Wide</button>
+    <button class="btn small" type="button" id="mini" aria-pressed="false" title="A small timer that stays on top">Mini</button>
+  </div>
+  <div class="panel" id="layPanel" hidden style="margin:12px 12px 0">
+    <h2>Your layout <small>Tick what to show, and move things up or down</small></h2>
+    <ul class="lay" id="layList"></ul>
+  </div>
+  <main id="main">
+    <section class="panel" data-id="timer" aria-label="Timer">
+      <div class="scene">
+        <canvas id="scene" width="140" height="50" aria-hidden="true"></canvas>
+        <div class="lvl"><b id="lvl">Level 1</b><span id="title"></span><div class="bar" aria-hidden="true"><span id="xp"></span></div></div>
+        <div class="bubble" id="bubble" role="status" hidden></div>
+      </div>
+      <div class="timer">
+        <div class="mode" id="mode">Ready</div>
+        <div class="clock" id="clock" role="timer" aria-live="off">25:00</div>
+        <div class="dots" id="dots" aria-hidden="true"></div>
+        <div class="ctl">
+          <button class="btn go" type="button" id="start">Start focus</button>
+          <button class="btn" type="button" id="pause" hidden>Pause</button>
+          <button class="btn" type="button" id="skip" hidden>Skip</button>
+          <button class="btn" type="button" id="stop" hidden>Stop</button>
+        </div>
+        <div class="goal"><span id="goalText"></span><div class="bar"><span id="goalBar"></span></div></div>
       </div>
     </section>
-    <section class="card" aria-labelledby="t-h">
+
+    <section class="panel" data-id="tasks" aria-labelledby="t-h">
       <h2 id="t-h">Tasks <small id="t-count"></small></h2>
       <div class="add"><input type="text" id="newTask" maxlength="120" placeholder="What are you working on?" aria-label="New task"><button class="btn" type="button" id="addTask">Add</button></div>
       <ul id="tasks"></ul>
+      <button class="btn small" type="button" id="clearDone" style="margin-top:6px" hidden>Clear finished tasks</button>
     </section>
-    <section class="card" aria-labelledby="s-h">
-      <h2 id="s-h">Your focus</h2>
+
+    <section class="panel" data-id="habits" aria-labelledby="h-h">
+      <h2 id="h-h">Habits <small id="h-count"></small></h2>
+      <div class="add">
+        <select id="hIcon" aria-label="Habit icon"><option>✅</option><option>💧</option><option>📚</option><option>🏃</option><option>🧘</option><option>🥗</option><option>😴</option><option>🦷</option><option>🎸</option><option>✍️</option><option>🌱</option><option>💊</option></select>
+        <input type="text" id="hName" maxlength="60" placeholder="A habit, e.g. Drink water" aria-label="New habit">
+        <input type="time" id="hRemind" aria-label="Remind me at (optional)" title="Remind me at (optional)">
+        <button class="btn" type="button" id="hAdd">Add</button>
+      </div>
+      <ul id="habits"></ul>
+    </section>
+
+    <section class="panel" data-id="notes" aria-labelledby="n-h">
+      <h2 id="n-h">Notepad <small id="n-saved"></small></h2>
+      <div class="tabs" role="tablist" id="noteTabs"></div>
+      <textarea class="note" id="note" aria-label="Notes" spellcheck="true"></textarea>
+      <div class="add" style="margin-top:6px"><button class="btn small" type="button" id="noteRename">Rename tab</button><button class="btn small" type="button" id="noteDel">Delete tab</button></div>
+    </section>
+
+    <section class="panel" data-id="grove" aria-labelledby="g-h">
+      <h2 id="g-h">Your grove <small>grows in Bitty Farm</small></h2>
+      <div class="grove-top"><span class="lv" id="gLv">1</span><div style="flex:1"><div class="muted" id="gInto" style="font-size:12px"></div><div class="bar" style="height:8px;background:var(--raised)"><span id="gBar" style="background:var(--grass)"></span></div></div></div>
+      <div class="next" id="gNext"></div>
+      <div class="tip" id="gTip"></div>
+      <div class="muted" style="font-size:12px">Earn growth by focusing (1 a minute, +10 for no distractions), finishing tasks (+8), ticking habits (+5), reaching your daily goal (+25) and catching new fish (+10).</div>
+      <div class="pick">
+        <label for="oPet">Dress up</label><div style="display:flex;gap:6px"><select id="oPet" style="flex:1;min-width:0" aria-label="Which buddy"></select><select id="oFit" aria-label="Outfit"></select></div>
+        <label for="tree">Treehouse</label><select id="tree"></select>
+      </div>
+      <ul class="log" id="gLog" style="margin-top:8px"></ul>
+      <button class="btn" type="button" id="toFarm" style="margin-top:8px">🌳 See your grove in Bitty Farm</button>
+    </section>
+
+    <section class="panel" data-id="fishing" aria-labelledby="f-h">
+      <h2 id="f-h">Fishing <small id="bait"></small></h2>
+      <div class="pond"><canvas id="pond" width="140" height="60" aria-hidden="true"></canvas></div>
+      <div class="fishmsg" id="fishMsg" role="status">Fish on your breaks. Each focus session gives you 3 bait.</div>
+      <div class="add"><button class="btn go" type="button" id="cast">Cast</button><button class="btn" type="button" id="albumBtn" aria-expanded="false">Album</button></div>
+      <div id="album" hidden><div class="muted" id="albumCount" style="font-size:12px"></div><div class="album" id="albumGrid"></div></div>
+    </section>
+
+    <section class="panel" data-id="stats" aria-labelledby="s-h">
+      <h2 id="s-h">Stats</h2>
       <div class="stats">
         <div class="stat"><b id="st-today">0</b><span>minutes today</span></div>
         <div class="stat"><b id="st-streak">0</b><span>day streak</span></div>
         <div class="stat"><b id="st-total">0</b><span>hours in total</span></div>
+        <div class="stat"><b id="st-sessions">0</b><span>sessions</span></div>
+        <div class="stat"><b id="st-tasks">0</b><span>tasks done</span></div>
+        <div class="stat"><b id="st-habits">0</b><span>habits ticked</span></div>
       </div>
       <div class="week" id="week" role="img" aria-label="Minutes focused this week"></div>
+      <div class="muted" style="font-size:12px;margin-top:10px">The last 4 weeks</div>
+      <div class="heat" id="heat" role="img"></div>
     </section>
-    <section class="card">
+
+    <section class="panel" data-id="sounds" aria-labelledby="a-h">
+      <h2 id="a-h">Sounds <small><label><input type="checkbox" id="sOn"> On</label></small></h2>
+      <div class="snd" id="snd"></div>
+      <label style="display:block;margin-top:8px;font-size:13px"><input type="checkbox" id="sOnly"> Only while I’m focusing</label>
+    </section>
+
+    <section class="panel" data-id="settings">
       <details>
         <summary>Settings</summary>
         <div class="set" style="margin-top:10px">
           <label for="fMin">Focus (minutes)</label><input type="number" id="fMin" min="5" max="120">
           <label for="bMin">Break (minutes)</label><input type="number" id="bMin" min="1" max="30">
           <label for="lMin">Long break (minutes)</label><input type="number" id="lMin" min="5" max="60">
+          <label for="goalMin">Daily goal (minutes)</label><input type="number" id="goalMin" min="10" max="600" step="5">
           <label for="buddy">Focus buddy <small style="display:block;color:var(--muted)">Any buddy you’ve unlocked in Bitty Buddies</small></label><select id="buddy"></select>
           <label for="nudges">Nudge me when I get distracted</label><input type="checkbox" id="nudges">
+          <label for="rBreaks">Tell me when focus and breaks end</label><input type="checkbox" id="rBreaks">
+          <label for="rDaily">Daily reminder to focus <small style="display:block;color:var(--muted)">Only if you haven’t reached your goal</small></label><input type="time" id="rDaily">
         </div>
         <label for="list" style="display:block;margin:10px 0 4px">Distracting sites and apps (comma separated)</label>
-        <textarea id="list"></textarea>
+        <textarea class="list" id="list"></textarea>
         <button class="btn" type="button" id="saveSet" style="margin-top:8px">Save settings</button>
       </details>
     </section>
   </main>
   <script src="../../shared/pixel.js"></script>
   <script src="../../shared/skin.js"></script>
+  <script src="../../shared/grove.js"></script>
   <script src="logic.js"></script>
+  <script src="sounds.js"></script>
   <script src="focus.js"></script>
 </body>
 </html>

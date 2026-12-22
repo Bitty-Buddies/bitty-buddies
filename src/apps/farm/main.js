@@ -23,7 +23,15 @@ module.exports = function (k) {
     if (f.plots.length >= FarmL.MAX_PLOTS) ach('farm', 'all-plots');
     if (f.stats.golden >= 1) ach('farm', 'golden');
   }
-  function farmState() { const f = farm(); return { ...f, now: Date.now(), pets: pets(), packFiles: packFiles(), skins: skins(), pinned: S().farmPinned !== false }; }
+  const G = require(path.join(k.coreDir, 'shared', 'grove.js'));
+  // The grove is grown by Bitty Focus; the farm shows it.
+  function groveState() {
+    const g = G.normalise(S().grove), focus = S().focus || {};
+    return { level: g.level, treehouse: g.treehouse, outfits: g.outfits, buddy: focus.buddy || 'critters/pup', hasFocus: k.hasApp('focus'),
+      animals: Object.keys(G.ANIMALS).filter(id => G.has(g.level, 'animal', id)), buildings: Object.keys(G.BUILDINGS).filter(id => G.has(g.level, 'building', id)),
+      weather: G.has(g.level, 'perk', 'weather'), fish: Object.keys(g.album).length };
+  }
+  function farmState() { const f = farm(); return { ...f, now: Date.now(), pets: pets(), packFiles: packFiles(), skins: skins(), pinned: S().farmPinned !== false, grove: groveState() }; }
   function farmTick() {
     const f = farm(), r = FarmL.advance(f, Date.now());
     if (r.coins) { farmEarned(r.coins); farmChecks(); }
@@ -64,6 +72,7 @@ module.exports = function (k) {
     if (what === 'pin') { S().farmPinned = !!value; save(); farmWin.setAlwaysOnTop(!!value); }
     if (what === 'min') farmWin.minimize();
     if (what === 'close') farmWin.close();
+    if (what === 'focus') { if (k.hasApp('focus')) k.openApp('focus'); return {}; }
     if (what === 'shop') { farmShop = !!value; farmWin.setBounds(placeFarm(farmShop ? 560 : 236)); }
     return {};
   });

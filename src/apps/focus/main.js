@@ -21,7 +21,7 @@ module.exports = function (k) {
   function focusState() {
     const f = focus(), d = FocusL.dayKey();
     return { ...f, today: f.days[d] || 0, streak: FocusL.streak(f), week: FocusL.week(f), month: monthDays(f), pets: pets(), packFiles: packFiles(), skins: skins(), distractedNow, justDone, mini: !!S().focusMini,
-      habitsToday: f.habits.map(h => ({ ...h, done: !!h.days[d], streak: FocusL.habitStreak(h) })), goalHit: !!f.goalDone[d], grove: groveView(), casting: cast ? { id: cast.id, bite: cast.bite } : null };
+      habitsToday: f.habits.map(h => ({ ...h, done: !!h.days[d], streak: FocusL.habitStreak(h) })), goalHit: !!f.goalDone[d], grove: groveView(), casting: cast ? { id: cast.id, bite: cast.bite } : null, hasFarm: k.hasApp('farm') };
   }
   function monthDays(f) { const out = [], x = new Date(); x.setDate(x.getDate() - 27); for (let i = 0; i < 28; i++) { out.push({ d: FocusL.dayKey(x), min: f.days[FocusL.dayKey(x)] || 0 }); x.setDate(x.getDate() + 1); } return out; }
   // Growth for the grove in Bitty Farm. Each new level unlocks the next thing.
@@ -179,6 +179,7 @@ module.exports = function (k) {
     else if (what === 'goal') { f.goalMin = value; S().focus = FocusL.normalise(f); goalCheck(); save(); }
     // ----- grove -----
     else if (what === 'outfit' && value) { const g = grove(); if (!value.outfit) delete g.outfits[value.pet]; else if (G.has(g.level, 'outfit', value.outfit) && pets().some(p => p.id === value.pet)) g.outfits[value.pet] = value.outfit; save(); }
+    else if (what === 'open-farm') { if (!k.hasApp('farm')) return { error: 'Download Bitty Farm from the Bitty Hub store to see your grove.', state: focusState() }; k.openApp('farm'); }
     else if (what === 'treehouse') { const g = grove(); if (G.has(g.level, 'treehouse', value)) g.treehouse = value; save(); }
     // ----- fishing (on breaks, with bait from focus sessions and habits) -----
     else if (what === 'fish-cast') {
