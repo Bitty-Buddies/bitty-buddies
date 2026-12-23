@@ -199,6 +199,7 @@ module.exports = function (k) {
       save();
     }
     else if (what === 'clothes' && value) { const g = grove(); if (!value.clothes) delete g.clothes[value.pet]; else if (G.CLOTHES[value.clothes] && G.CLOTHES[value.clothes].level <= g.level && pets().some(p => p.id === value.pet)) g.clothes[value.pet] = value.clothes; save(); }
+    else if (what === 'lang') { k.setLang(value); return { ok: true }; }
     else if (what === 'reload') { if (focusWin && !focusWin.isDestroyed()) setTimeout(() => focusWin.webContents.reload(), 50); return { ok: true }; }
     else if (what === 'fullscreen') { if (focusWin && !focusWin.isDestroyed()) focusWin.setFullScreen(!!value); }
     else if (what === 'open-farm') { if (!k.hasApp('farm')) return { error: 'Download Bitty Farm from the Bitty Hub store to see your grove.', state: focusState() }; k.openApp('farm'); }

@@ -412,7 +412,7 @@
   };
   window.addEventListener('beforeunload', flushNote);
   // Language (13 of them, see i18n.js). Changing it reloads the window.
-  { const sel = $('lang'); for (const [code, name] of Object.entries(window.BBI18N.LANGS)) sel.append(new Option(name, code)); let cur = 'auto'; try { cur = localStorage.getItem('bbf-lang') || 'auto'; } catch { /* fine */ } sel.value = cur; sel.onchange = () => window.BBI18N.set(sel.value); }
+  { const sel = $('lang'); for (const [code, name] of Object.entries(window.BBI18N.LANGS)) sel.append(new Option(name, code)); sel.value = new URLSearchParams(location.search).get('lang') || 'auto'; sel.onchange = () => act('lang', sel.value); }
   window.BBI18N.start();
 
   window.bbfocus.onUpdate(s => {

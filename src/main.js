@@ -10,6 +10,36 @@ const bucks = require('./bucks');
 const presence = require('./discord-presence');
 const integrity = require('./integrity');   // anti-tamper: app fingerprint and odd things noticed, sent with each check-in
 integrity.start();
+// ---------- languages (Settings → Language). Pages get ?lang=; pop-ups and notifications are translated here. ----------
+const i18n = require('./shared/i18n');
+require('./i18n-app'); require('./shared/i18n-ach');                                  // the app's own words (pop-ups, notifications, tray)
+const langSetting = () => (settings && settings.lang) || 'auto';
+const langNow = () => i18n.norm(langSetting() === 'auto' ? app.getLocale() : langSetting());
+const T = s => i18n.t(s, langNow());
+{
+  const raw = dialog.showMessageBox.bind(dialog), rawSync = dialog.showMessageBoxSync.bind(dialog);
+  const tr = o => (o && typeof o === 'object' ? { ...o, title: o.title && T(o.title), message: o.message && T(o.message), detail: o.detail && T(o.detail), checkboxLabel: o.checkboxLabel && T(o.checkboxLabel), buttons: Array.isArray(o.buttons) ? o.buttons.map(T) : o.buttons } : o);
+  dialog.showMessageBox = (a, b) => (b === undefined ? raw(tr(a)) : raw(a, tr(b)));
+  dialog.showMessageBoxSync = (a, b) => (b === undefined ? rawSync(tr(a)) : rawSync(a, tr(b)));
+  const show = Notification.prototype.show;
+  Notification.prototype.show = function () { try { this.title = T(this.title); this.body = T(this.body); } catch { /* as is */ } return show.call(this); };
+}
+const trMenu = items => items.map(m => ({ ...m, ...(m.label ? { label: T(m.label) } : {}), ...(Array.isArray(m.submenu) ? { submenu: trMenu(m.submenu) } : {}) }));
+// Every page's address carries the language; changing it reloads the open windows (not the desktop overlays).
+const withLang = (q = {}) => ({ ...q, lang: langSetting() });
+function setLang(l) {
+  l = l === 'auto' ? 'auto' : i18n.norm(l);
+  if (l === langSetting()) return;
+  settings.lang = l; saveSettings();
+  for (const w of BrowserWindow.getAllWindows()) {
+    try {
+      const u = new URL(w.webContents.getURL());
+      if (/renderer\/index\.html$/.test(u.pathname) || !/^(file|bitty-app):$/.test(u.protocol)) continue;
+      u.searchParams.set('lang', l); w.webContents.loadURL(u.toString());
+    } catch { /* skip */ }
+  }
+  buildTrayMenu();
+}
 const setupApps = require('./apps');                  // Bitty Farm, Bitty Focus and Bitty Stream (downloaded from the Hub's store)
 setupApps.registerScheme();
 let apps = null;   // Discord "Playing Bitty Buddies" (1.4.5)
@@ -155,7 +185,7 @@ function createOverlay(display) {
   });
   o.setAlwaysOnTop(true, 'screen-saver');
   o.setIgnoreMouseEvents(true, { forward: true });
-  o.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  o.loadFile(path.join(__dirname, 'renderer', 'index.html'), { query: withLang() });
   o.webContents.on('did-finish-load', () => {
     if (o.isDestroyed()) return;
     o.webContents.send('init', initData(key));
@@ -299,7 +329,7 @@ function openLicenceWindow(mode = 'key') {
     autoHideMenuBar: true,
     webPreferences: { preload: path.join(__dirname, 'licence-window', 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true }
   });
-  licenceWin.loadFile(path.join(__dirname, 'licence-window', 'licence.html'), { query: { mode } });
+  licenceWin.loadFile(path.join(__dirname, 'licence-window', 'licence.html'), { query: withLang({ mode }) });
   licenceWin.once('ready-to-show', () => licenceWin.show());
   licenceWin.on('closed', () => { licenceWin = null; });
 }
@@ -358,7 +388,7 @@ function openReportWindow() {
     autoHideMenuBar: true,
     webPreferences: { preload: path.join(__dirname, 'report-window', 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true }
   });
-  reportWin.loadFile(path.join(__dirname, 'report-window', 'report.html'));
+  reportWin.loadFile(path.join(__dirname, 'report-window', 'report.html'), { query: withLang() });
   reportWin.once('ready-to-show', () => reportWin.show());
   reportWin.on('closed', () => { reportWin = null; });
 }
@@ -781,7 +811,7 @@ function openShopWindow(tab = 'shop', { quiet = false, tour = false } = {}) {
     fullscreenable: false, title: 'Bitty Buddies', show: false, autoHideMenuBar: true, backgroundColor: '#8FCBF0',
     webPreferences: { preload: path.join(__dirname, 'shop-window', 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true }
   });
-  shopWin.loadFile(path.join(__dirname, 'shop-window', 'shop.html'), { query: tour ? { tab, tour: '1' } : { tab } });
+  shopWin.loadFile(path.join(__dirname, 'shop-window', 'shop.html'), { query: withLang(tour ? { tab, tour: '1' } : { tab }) });
   shopWin.once('ready-to-show', () => (quiet ? shopWin.showInactive() : shopWin.show()));
   shopWin.on('closed', () => { shopWin = null; });
 }
@@ -889,7 +919,7 @@ ipcMain.on('thing-menu', (_e, { uid, id } = {}) => {
     tpl.push({ type: 'separator' });
   }
   tpl.push({ label: `Remove ${item.name}`, click: () => send('thing-action', { uid, action: 'remove' }) });
-  Menu.buildFromTemplate(tpl).popup({ window: overlays.get(keyOfSender(_e)) || win });
+  Menu.buildFromTemplate(trMenu(tpl)).popup({ window: overlays.get(keyOfSender(_e)) || win });
 });
 
 // ---------- tray ----------
@@ -977,7 +1007,7 @@ const playSend = what => {
 
 function buildTrayMenu() {
   // Short on purpose: everything else lives in the Control Centre window.
-  const menu = Menu.buildFromTemplate([
+  const menu = Menu.buildFromTemplate(trMenu([
     { label: `Bitty Buddies v${app.getVersion()}${testerOn() ? ' · testing' : ''}`, enabled: false },
     { label: 'Open Bitty Buddies…', click: () => openShopWindow('play') },
     { label: 'Open Bitty Hub…', click: () => openHub() },
@@ -1002,7 +1032,7 @@ function buildTrayMenu() {
     ...(readyVersion ? [{ label: `🎉 Restart to update to v${readyVersion}`, click: () => setImmediate(() => installUpdate()) }] : []),
     { label: 'Report a problem…', click: openReportWindow },
     { label: 'Quit', click: () => app.quit() }
-  ]);
+  ]));
   tray.setContextMenu(menu);
   pushCentre();
 }
@@ -1560,6 +1590,7 @@ function hubState() {
     gift: bucks.streakInfo(wallet),
     event: eventNow(),
     tour: !settings.hubTourDone,
+    lang: langSetting(), langs: i18n.LANGS,
     invite: account && account.invite ? account.invite : null,
     sale: saleNow && Date.parse(saleNow.until) > Date.now() ? saleNow : null,
     achievements: achievements.view(settings.achievements || {}),
@@ -1589,7 +1620,7 @@ function openHub({ chat = null } = {}) {
     width: 1280, height: 820, minWidth: 900, minHeight: 600, title: 'Bitty Hub', autoHideMenuBar: true, show: false, backgroundColor: '#1B2130',
     webPreferences: { preload: path.join(__dirname, 'hub', 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true }
   });
-  hubWin.loadFile(path.join(__dirname, 'hub', 'hub.html'), { query: chat ? { chat } : {} });
+  hubWin.loadFile(path.join(__dirname, 'hub', 'hub.html'), { query: withLang(chat ? { chat } : {}) });
   hubWin.once('ready-to-show', () => hubWin.show());
   hubWin.on('focus', () => socialSync());
   hubWin.on('closed', () => { hubWin = null; });
@@ -1631,6 +1662,7 @@ ipcMain.handle('hub:do', async (_e, { what, value, to } = {}) => {
         return { ok: true, message: 'Sign in to Steam in your browser. Bitty Hub updates by itself when it’s linked.' };
       } catch { return { error: 'Couldn’t reach the Bitty Buddies server. Check your internet connection.' }; }
     }
+    if (what === 'lang') { setLang(String(v || 'auto')); return { ok: true }; }
     if (what === 'tour-done') { settings.hubTourDone = true; saveSettings(); return { ok: true }; }
     if (what === 'invite-copy') { if (!account || !account.invite) return { error: 'Sign in to get your invite code.' }; require('electron').clipboard.writeText(`Get Bitty Buddies free and use my invite code ${account.invite.code} for 100 Buddy Bucks: https://bitty-buddies.github.io/?invite=${account.invite.code}`); return { ok: true, message: 'Invite copied! Paste it to a friend.' }; }
     if (what === 'invite-use') {
@@ -1808,7 +1840,7 @@ app.whenReady().then(async () => {
     BrowserWindow, ipcMain, screen, Notification, clipboard: require('electron').clipboard,
     settings: () => settings, save: saveSettings, earn: n => gained(bucks.add(wallet, n)), activity: logActivity, pushHub,
     pets: () => Object.values(ITEMS).filter(i => i.kind === 'pet' && itemUnlocked(i.id) && !i.pack.hidden).slice(0, 80).map(i => ({ id: i.id, name: wallet.names[i.id] || i.name })),
-    packFiles: unlockedPackFiles, packs: () => PACKS, windows, reactions, twitch, homeDisplay, iconPath: path.join(__dirname, '..', 'assets', 'tray.png')
+    packFiles: unlockedPackFiles, packs: () => PACKS, windows, reactions, twitch, homeDisplay, lang: langSetting, setLang, iconPath: path.join(__dirname, '..', 'assets', 'tray.png')
   });
   setTimeout(buildTrayMenu, 5000);   // the Apps menu lists the apps you've downloaded
   // Bitty Hub is the app's front door. Starting with Windows stays quiet: just the buddies and the tray.

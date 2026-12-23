@@ -1,11 +1,5 @@
-// Bitty Focus in 13 languages. The page is written in English; this swaps any text (and placeholders, titles
-// and labels) that matches an entry below, including text added later, so the rest of the code doesn't change.
-// "{0}"-style holes match anything, and whatever's in them is translated too if it's an entry here.
-// Order of each list: es fr de it pt pl nl ru tr ja ko zh
-window.BBI18N = (() => {
-  const LANGS = { en: 'English', es: 'Español', fr: 'Français', de: 'Deutsch', it: 'Italiano', pt: 'Português (Brasil)', pl: 'Polski', nl: 'Nederlands', ru: 'Русский', tr: 'Türkçe', ja: '日本語', ko: '한국어', zh: '简体中文' };
-  const ORDER = ['es', 'fr', 'de', 'it', 'pt', 'pl', 'nl', 'ru', 'tr', 'ja', 'ko', 'zh'];
-  const D = {
+// Bitty Focus's words in 12 more languages (see shared/i18n.js). Order: es fr de it pt pl nl ru tr ja ko zh
+window.BBI18N.add({
     // ----- top bar and layout -----
     'Layout': ['Diseño', 'Disposition', 'Layout', 'Layout', 'Layout', 'Układ', 'Indeling', 'Макет', 'Düzen', 'レイアウト', '레이아웃', '布局'],
     'Edit': ['Editar', 'Modifier', 'Bearbeiten', 'Modifica', 'Editar', 'Edytuj', 'Bewerken', 'Изменить', 'Düzenle', '編集', '편집', '编辑'],
@@ -195,59 +189,4 @@ window.BBI18N = (() => {
     'Focus master': ['Maestro del enfoque', 'Maître de la concentration', 'Fokusmeister', 'Maestro della concentrazione', 'Mestre do foco', 'Mistrz skupienia', 'Focusmeester', 'Мастер фокуса', 'Odak ustası', '集中マスター', '집중 마스터', '专注大师'],
     'Zen': ['Zen', 'Zen', 'Zen', 'Zen', 'Zen', 'Zen', 'Zen', 'Дзен', 'Zen', '悟り', '선', '禅'],
     'Legend': ['Leyenda', 'Légende', 'Legende', 'Leggenda', 'Lenda', 'Legenda', 'Legende', 'Легенда', 'Efsane', 'レジェンド', '전설', '传奇']
-  };
-
-  let lang = 'en', table = null, patterns = [];
-  const pick = () => { let l = 'auto'; try { l = localStorage.getItem('bbf-lang') || 'auto'; } catch { /* fine */ } if (l === 'auto') l = (navigator.language || 'en').slice(0, 2).toLowerCase(); return LANGS[l] ? l : 'en'; };
-  function build() {
-    lang = pick(); table = null; patterns = [];
-    if (lang === 'en') return;
-    const i = ORDER.indexOf(lang); table = new Map();
-    for (const [en, list] of Object.entries(D)) {
-      const tr = list[i]; if (!tr) continue;
-      if (/\{\d\}/.test(en)) {
-        const order = [...en.matchAll(/\{(\d)\}/g)].map(m => Number(m[1]));
-        const rx = new RegExp('^' + en.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\\\{\d\\\}/g, '(.+?)') + '$');
-        patterns.push({ rx, order, tr });
-      } else table.set(en, tr);
-    }
-    patterns.sort((a, b) => b.rx.source.length - a.rx.source.length);
-  }
-  function t(s) {
-    if (!table || !s) return s;
-    const raw = String(s), trim = raw.trim();
-    if (!trim) return raw;
-    if (table.has(trim)) return raw.replace(trim, table.get(trim));
-    for (const p of patterns) {
-      const m = p.rx.exec(trim); if (!m) continue;
-      const vals = {}; p.order.forEach((n, k) => { vals[n] = table.has(m[k + 1]) ? table.get(m[k + 1]) : t(m[k + 1]); });
-      return raw.replace(trim, p.tr.replace(/\{(\d)\}/g, (_, n) => vals[n] ?? ''));
-    }
-    return raw;
-  }
-  const ATTRS = ['placeholder', 'title', 'aria-label'];
-  function apply(root) {
-    if (!table) return;
-    const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-    const nodes = []; while (walk.nextNode()) nodes.push(walk.currentNode);
-    for (const n of nodes) { if (n.parentNode && /^(SCRIPT|STYLE|TEXTAREA)$/.test(n.parentNode.nodeName)) continue; const v = t(n.nodeValue); if (v !== n.nodeValue) n.nodeValue = v; }
-    const els = root.querySelectorAll ? root.querySelectorAll('[placeholder],[title],[aria-label]') : [];
-    for (const e of [root, ...els]) if (e.getAttribute) for (const a of ATTRS) { const v = e.getAttribute(a); if (v) { const tv = t(v); if (tv !== v) e.setAttribute(a, tv); } }
-  }
-  function start() {
-    build();
-    if (!table) return;
-    document.documentElement.lang = lang;
-    apply(document.body);
-    new MutationObserver(list => {
-      for (const m of list) {
-        if (m.type === 'characterData') { const v = t(m.target.nodeValue); if (v !== m.target.nodeValue) m.target.nodeValue = v; }
-        else if (m.type === 'attributes') { const v = m.target.getAttribute(m.attributeName); if (v) { const tv = t(v); if (tv !== v) m.target.setAttribute(m.attributeName, tv); } }
-        else for (const n of m.addedNodes) { if (n.nodeType === 3) { const v = t(n.nodeValue); if (v !== n.nodeValue) n.nodeValue = v; } else if (n.nodeType === 1) apply(n); }
-      }
-    }).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ATTRS });
-    const ti = document.querySelector('title');
-    new MutationObserver(() => { const v = t(document.title); if (v !== document.title) document.title = v; }).observe(ti, { childList: true });
-  }
-  return { LANGS, start, t, get lang() { return lang; }, set(l) { try { localStorage.setItem('bbf-lang', l); } catch { /* fine */ } if (window.bbfocus) window.bbfocus.act('reload'); else location.reload(); } };
-})();
+  });

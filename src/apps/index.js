@@ -130,7 +130,7 @@ module.exports = function setupApps(ctx) {
       ...ctx, S, notify, coreDir,
       skins: () => S().skins || [],
       ach: a => ach(id, a), achView: () => achView(id),
-      url: file => `${SCHEME}://${id}/${file}`,
+      url: file => `${SCHEME}://${id}/${file}?lang=${encodeURIComponent(ctx.lang ? ctx.lang() : 'auto')}`,
       openApp: other => open(other), hasApp: other => !!installed()[other],
       handle: (name, fn) => { ipcMain.handle(name, fn); rec.handles.push(name); },
       every: (fn, ms) => { rec.timers.push(setInterval(fn, ms)); },

@@ -468,7 +468,15 @@
         ic.append(el('p', 'muted', 'New here? Got a code from a friend?'), r2);
       }
     }
-    sd.append(fc, ic);
+    // Language for the whole of Bitty Hub: every window, app and pop-up.
+    const lc = el('div', 'card pix'); lc.append(el('h3', null, '🌐 Language'));
+    const ls = el('select'); ls.setAttribute('aria-label', 'Language'); ls.setAttribute('data-no-translate', ''); ls.style.cssText = 'width:100%';
+    const auto = new Option('Same as Windows', 'auto'); auto.textContent = window.BBI18N ? window.BBI18N.t('Same as Windows') : 'Same as Windows'; ls.append(auto);
+    for (const [code, name] of Object.entries(S.langs || {})) ls.append(new Option(name, code));
+    ls.value = S.lang || 'auto';
+    ls.onchange = () => window.hub.act('lang', ls.value);
+    lc.append(ls, el('p', 'muted', 'Changes every window, app and pop-up.'));
+    sd.append(fc, ic, lc);
     cols.append(w, sd); p.append(cols);
   }
   function draftUrl(mode) {
