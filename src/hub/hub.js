@@ -197,7 +197,7 @@
   const APPS = {
     farm: { name: 'Bitty Farm', tag: 'Grow crops above your taskbar. Hire your buddies as farmhands and they pick for you, even while the app is closed.', bg: 'linear-gradient(180deg,#7CC8F2 0%,#CDEFFB 55%,#6CBE4E 55%,#4E9A33 100%)', art: ['builds/windmill', 'critters/pup', 'critters/kit'],
       packs: 'Farm packs are coming: seasonal crops, barns, animals and decorations.', play: 'Open the farm' },
-    focus: { name: 'Bitty Focus', tag: 'A focus timer, tasks, habits and a notepad, with a buddy who keeps you on track. Everything you get done grows a grove in Bitty Farm.', bg: 'linear-gradient(180deg,#2B2F57,#3B3F7A)', art: ['critters/owl', 'critters/pup'],
+    focus: { name: 'Bitty Focus', tag: 'A cosy focus timer with tasks, habits and a notepad. Everything you get done grows your own grove: a farm, a village, animals and outfits for your buddies. Full screen and 13 languages.', bg: 'linear-gradient(180deg,#2B2F57,#3B3F7A)', art: ['critters/owl', 'critters/pup'],
       packs: 'Focus packs are coming: cosy desks, themes and relaxing sounds.', play: 'Open Bitty Focus' },
     stream: { name: 'Bitty Stream', tag: 'Buddies on your Twitch stream. Chatters type !join to walk on screen as a buddy, and subs, raids and bits get alerts.', bg: 'linear-gradient(120deg,#3A2470,#6441A5)', art: ['critters/fox', 'critters/frog', 'critters/duck'],
       packs: 'Stream packs are coming: more avatars for your chat and new alert styles.', play: 'Set up the overlay' }

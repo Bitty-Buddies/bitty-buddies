@@ -20,17 +20,18 @@
     let g; try { g = PX.drawItem(def, { pose, frame, blink: false, power: 'on', net: true }); } catch { g = PX.drawItem(def, { pose: 'idle', frame: 0, blink: false, power: 'on', net: true }); }
     const o = document.createElement('canvas'); o.width = def.w; o.height = def.h; const x = o.getContext('2d');
     g.forEach((row, y) => row.forEach((col, i) => { if (col) { x.fillStyle = col; x.fillRect(i, y, 1, 1); } }));
-    const r = { cv: o, def, head: G.headOf(g) }; GRID.set(key, r); return r;
+    const r = { cv: o, def, g, head: G.headOf(g) }; GRID.set(key, r); return r;
   }
   const addSkins = s => { if (!window.BBSkin) return; for (const sk of s.skins || []) if (BBSkin.valid(sk.parts)) REG[`skins/${sk.id}`] = PX.withDefaults(BBSkin.makeItem(sk.name, sk.parts)); };
   // A buddy (with its outfit) at x, standing on y. Faces right unless flip.
   function drawBuddy(c, id, x, y, pose, frame, flip, maxH = 22) {
     const g = grid(id, pose, frame); if (!g) return;
     const s = Math.min(1, maxH / g.def.h), dw = g.def.w * s, dh = g.def.h * s, top = y - dh;
-    c.save(); if (flip) { c.translate(x + dw, top); c.scale(-1, 1); c.drawImage(g.cv, 0, 0, dw, dh); } else c.drawImage(g.cv, x, top, dw, dh);
-    const fit = S.grove.outfits[id];
-    if (fit) { const hx = g.head.cx * s, hy = g.head.top * s; if (flip) G.drawOutfit(c, fit, hx, hy, s); else G.drawOutfit(c, fit, x + hx, top + hy, s); }
-    c.restore();
+    const fit = S.grove.outfits[id], cl = (S.grove.clothes || {})[id];
+    if (cl) G.drawClothesBack(c, cl, g.g, x, top, s, flip);
+    c.save(); if (flip) { c.translate(x + dw, top); c.scale(-1, 1); c.drawImage(g.cv, 0, 0, dw, dh); } else c.drawImage(g.cv, x, top, dw, dh); c.restore();
+    if (cl) G.drawClothesFront(c, cl, g.g, x, top, s, flip);
+    if (fit) G.drawOutfit(c, fit, x + (flip ? dw - g.head.cx * s : g.head.cx * s), top + g.head.top * s, s);
   }
 
   // ---------- the scene ----------
@@ -63,6 +64,8 @@
     $('clock').textContent = fmt(left);
     document.title = ss && !ss.paused ? `${fmt(left)} · ${ss.mode === 'focus' ? 'Focus' : 'Break'}` : 'Bitty Focus';
     drawScene(); drawPond();
+    if (document.body.classList.contains('full')) drawWorld($('worldBg'), 480, 270);
+    else if ($('world').offsetParent !== null) drawWorld($('world'), 320, 110);
   }
 
   // ---------- layout ----------
@@ -110,6 +113,7 @@
       const sel = $('buddy'); sel.textContent = ''; for (const p of S.pets) sel.append(new Option(p.name, p.id)); sel.value = S.buddy;
     }
     $('mini').setAttribute('aria-pressed', String(!!S.mini)); document.body.classList.toggle('mini', !!S.mini);
+    document.body.classList.toggle('full', !!S.full); $('full').setAttribute('aria-pressed', String(!!S.full)); $('full').textContent = S.full ? 'Exit full screen' : 'Full screen';
     tick();
   }
   function renderTasks() {
@@ -166,7 +170,107 @@
   $('noteDel').onclick = () => { const cur = S.notes.find(n => n.id === S.noteTab); if (cur.text.trim() && !confirmDel(cur.name)) return; act('note-del', cur.id); };
   const confirmDel = name => { const b = $('noteDel'); if (b.dataset.sure === name) { delete b.dataset.sure; b.textContent = 'Delete tab'; return true; } b.dataset.sure = name; b.textContent = 'Press again to delete'; setTimeout(() => { delete b.dataset.sure; b.textContent = 'Delete tab'; }, 3000); return false; };
 
+  // ---------- the grove, right here in Focus ----------
+  // A little world: the treehouse, the village, wandering animals, a pond and the garden (crops grow while you focus).
+  const critters = [];
+  let plotRects = [];
+  function groveSky(c, W, H, night, evening) {
+    const g = c.createLinearGradient(0, 0, 0, H);
+    if (night) { g.addColorStop(0, '#0E1230'); g.addColorStop(1, '#2B2F6B'); } else if (evening) { g.addColorStop(0, '#3B3F8F'); g.addColorStop(1, '#F2A07A'); } else { g.addColorStop(0, '#6CBDF2'); g.addColorStop(1, '#CDEFFB'); }
+    c.fillStyle = g; c.fillRect(0, 0, W, H);
+    if (night) { c.fillStyle = '#FFF6C8'; for (let i = 0; i < 30; i++) c.fillRect((i * 53) % W, (i * 29) % Math.floor(H * 0.5), 1, 1); c.fillStyle = '#F4F1E8'; c.fillRect(W - 40, 10, 8, 8); }
+    else { c.fillStyle = evening ? '#FFB36B' : '#FFE680'; c.fillRect(W - 44, evening ? H * 0.35 : 10, 10, 10); }
+  }
+  function drawWorld(cv, W, H) {
+    if (!S || !S.grove) return;
+    const c = cv.getContext('2d'), g = S.grove, now = Date.now(), hr = new Date().getHours();
+    const night = hr >= 21 || hr < 6, evening = !night && hr >= 17;
+    c.imageSmoothingEnabled = false;
+    groveSky(c, W, H, night, evening);
+    const ground = H - 34;
+    // hills and grass
+    c.fillStyle = night ? '#1F3A2A' : '#5DAA3F'; for (let x = 0; x < W; x += 2) { const y = ground - 10 - Math.round(Math.sin(x / 23) * 4 + Math.sin(x / 9) * 2); c.fillRect(x, y, 2, ground - y + 1); }
+    c.fillStyle = night ? '#2A4A33' : '#6CBE4E'; c.fillRect(0, ground, W, H - ground);
+    c.fillStyle = night ? '#24402C' : '#5DAA3F'; c.fillRect(0, ground, W, 1);
+    // pond
+    const px0 = W - (W > 400 ? 96 : 70);
+    c.fillStyle = '#3C8FD0'; c.fillRect(px0, ground + 4, 62, 12); c.fillStyle = '#2A6FA8'; c.fillRect(px0 + 2, ground + 9, 58, 7);
+    if (!RM.matches) { c.fillStyle = 'rgba(255,255,255,.5)'; c.fillRect(px0 + 4 + (now / 80) % 48, ground + 6, 4, 1); }
+    if (Object.keys(g.album || {}).length && !RM.matches) { const p = (now % 7000) / 700; if (p < 1) { const fx = px0 + 20 + p * 18, fy = ground + 5 - Math.sin(p * Math.PI) * 8; c.fillStyle = '#F28C28'; c.fillRect(fx, fy, 4, 2); } }
+    if (g.buildings.includes('bridge')) G.drawBuilding(c, 'bridge', px0 + 22, ground + 10, now, night);
+    // village along the back
+    let bx = (W > 400 ? 24 : 4) + 60;
+    for (const b of g.buildings.filter(b => b !== 'bridge')) { const w = G.BUILDINGS[b].w * 0.8; if (bx + w > px0 - 4) break; c.save(); c.translate(bx, ground); c.scale(0.8, 0.8); G.drawBuilding(c, b, 0, 0, now, night); c.restore(); bx += w + 3; }
+    // treehouse, and your buddy by it
+    const tx = W > 400 ? 24 : 4;
+    G.drawTreehouse(c, g.treehouse, tx, ground + 2, now, night);
+    const mode = S.session ? S.session.mode : null;
+    drawBuddy(c, S.buddy, tx + 34, ground + 2, mode === 'focus' ? 'sit' : 'idle', 0, false, 16);
+    // animals wander about
+    while (critters.length < g.animals.length) critters.push({ x: 60 + Math.random() * (W - 150), dir: Math.random() < 0.5 ? -1 : 1, walk: 0, next: 0 });
+    critters.length = g.animals.length;
+    critters.forEach((a, i) => {
+      if (!RM.matches) {
+        if (now > a.next) { a.walk = Math.random() < 0.6 ? 1 : 0; a.dir = Math.random() < 0.5 ? -1 : 1; a.next = now + 1500 + Math.random() * 4000; }
+        if (a.walk) { a.x += a.dir * 0.3; if (a.x < 56) { a.x = 56; a.dir = 1; } if (a.x > px0 - 16) { a.x = px0 - 16; a.dir = -1; } }
+      }
+      G.drawAnimal(c, g.animals[i], Math.round(a.x), ground + 14 - (i % 3) * 2, a.walk ? Math.floor(now / 200) : 0, a.dir < 0);
+    });
+    // the garden: a row of plots at the front
+    const plots = g.garden.plots, pw = 14, gx0 = Math.max(56, Math.round((px0 - plots.length * (pw + 3)) / 2) + 20);
+    plotRects = [];
+    plots.forEach((p, i) => {
+      const x = gx0 + i * (pw + 3), y = H - 6;
+      c.fillStyle = '#6E4A32'; c.fillRect(x, y - 3, pw, 4); c.fillStyle = '#5A3A22'; c.fillRect(x, y, pw, 1);
+      if (p) { const k = G.CROPS[p.crop]; G.drawCrop(c, p.crop, Math.min(1, p.grown / k.min), x + 3, y - 3, now); if (p.grown >= k.min && Math.floor(now / 500) % 2) { c.fillStyle = '#FFFFFF'; c.fillRect(x + pw - 3, y - 16, 2, 2); } }
+      plotRects.push({ i, x, y: y - 18, w: pw, h: 20 });
+    });
+    // weather (a perk)
+    if (g.weather && !RM.matches) {
+      const m = new Date().getMonth(), snow = m === 11 || m <= 1, on = Math.floor(now / 90000) % 3 === 0;
+      if (on) { c.fillStyle = snow ? 'rgba(255,255,255,.9)' : 'rgba(170,210,255,.7)'; for (let i = 0; i < 50; i++) { const x = (i * 37 + now / (snow ? 60 : 12)) % W, y = (i * 23 + now / (snow ? 40 : 6)) % H; c.fillRect(x, y, 1, snow ? 1 : 2); } }
+    }
+  }
+  const wcv = $('world');
+  // Where a click lands in the world. The full-screen picture is scaled to cover the screen (like object-fit: cover).
+  const plotAt = (e, cv = wcv) => {
+    const r = cv.getBoundingClientRect();
+    let x, y;
+    if (cv.id === 'worldBg') { const k = Math.max(r.width / cv.width, r.height / cv.height), ox = (r.width - cv.width * k) / 2, oy = (r.height - cv.height * k) / 2; x = (e.clientX - r.left - ox) / k; y = (e.clientY - r.top - oy) / k; }
+    else { x = (e.clientX - r.left) / r.width * cv.width; y = (e.clientY - r.top) / r.height * cv.height; }
+    return plotRects.find(p => x >= p.x && x <= p.x + p.w && y >= p.y && y <= p.y + p.h);
+  };
+  $('worldBg').addEventListener('click', e => { const p = plotAt(e, $('worldBg')); if (p) gardenClick(p); });
+  function gardenClick(p) {
+    const pl = S.grove.garden.plots[p.i];
+    if (!pl) act('garden-plant', { i: p.i, crop: $('crop').value });
+    else if (pl.grown >= G.CROPS[pl.crop].min) act('garden-pick', p.i);
+    else say(`${G.CROPS[pl.crop].name}: ${Math.max(0, Math.ceil(G.CROPS[pl.crop].min - pl.grown))} more focused minutes to go.`, 3000);
+  }
+  wcv.addEventListener('click', e => { const p = plotAt(e); if (p) gardenClick(p); });
+  wcv.addEventListener('mousemove', e => {
+    const p = plotAt(e), tip = $('wtip');
+    if (!p) { tip.hidden = true; return; }
+    const pl = S.grove.garden.plots[p.i];
+    tip.textContent = !pl ? `Plant ${G.CROPS[$('crop').value] ? G.CROPS[$('crop').value].name.toLowerCase() : 'a crop'}` : pl.grown >= G.CROPS[pl.crop].min ? `Pick the ${G.CROPS[pl.crop].name.toLowerCase()}` : `${G.CROPS[pl.crop].name}: ${Math.round(pl.grown / G.CROPS[pl.crop].min * 100)}%`;
+    const r = wcv.getBoundingClientRect(); tip.style.left = `${Math.min(e.clientX - r.left + 10, r.width - 140)}px`; tip.style.top = `${Math.max(0, e.clientY - r.top - 26)}px`; tip.hidden = false;
+  });
+  wcv.addEventListener('mouseleave', () => { $('wtip').hidden = true; });
+  $('plantAll').onclick = () => act('garden-plant', { i: 'all', crop: $('crop').value });
+  $('pickAll').onclick = () => act('garden-pick', 'all');
+  function renderGarden(gv) {
+    const sel = $('crop');
+    if (document.activeElement !== sel) {
+      const v = sel.value; sel.textContent = '';
+      for (const id of gv.crops) sel.append(new Option(`${G.CROPS[id].name} (${G.CROPS[id].min} min)`, id));
+      sel.value = gv.crops.includes(v) ? v : gv.crops[gv.crops.length - 1];
+    }
+    const plots = gv.garden.plots, empty = plots.filter(p => !p).length, ripe = plots.filter(p => p && p.grown >= G.CROPS[p.crop].min).length;
+    $('plantAll').disabled = !empty; $('pickAll').disabled = !ripe;
+    $('gardenInfo').textContent = `${plots.length} plots · ${ripe} ripe · crops grow while you focus`;
+  }
   function renderGrove(gv) {
+    renderGarden(gv);
     $('gLv').textContent = gv.level; $('gInto').textContent = `Level ${gv.level} · ${gv.into} of ${gv.need} growth to level ${gv.level + 1}`;
     $('gBar').style.width = `${Math.round(gv.into / gv.need * 100)}%`;
     $('gNext').textContent = gv.next ? `Next at level ${gv.next.level}: ${gv.next.kind}: ${gv.next.name}` : 'Every level from here is a bonus chest!';
@@ -174,16 +278,21 @@
     const log = $('gLog'); log.textContent = '';
     for (const x of gv.log) log.append(el('li', null, `Level ${x.level}: ${x.kind}, ${x.name}`));
     if (!gv.log.length) log.append(el('li', null, 'Unlocks show here. The first one is a chicken at level 2.'));
-    if (document.activeElement && ['oPet', 'oFit', 'tree'].includes(document.activeElement.id)) return;
+    if (document.activeElement && ['oPet', 'oFit', 'oClothes', 'tree'].includes(document.activeElement.id)) return;
     const ps = $('oPet'), pv = ps.value || S.buddy; ps.textContent = ''; for (const p of S.pets) ps.append(new Option(p.name, p.id)); ps.value = S.pets.some(p => p.id === pv) ? pv : S.buddy;
     const of = $('oFit'); of.textContent = ''; of.append(new Option('No outfit', ''));
     for (const id of gv.have.outfit) of.append(new Option(G.OUTFITS[id].name, id));
-    of.value = gv.outfits[ps.value] || ''; of.disabled = !gv.have.outfit.length; of.title = gv.have.outfit.length ? '' : 'Your first outfit unlocks at grove level 3';
+    of.value = gv.outfits[ps.value] || ''; of.disabled = !gv.have.outfit.length; of.title = gv.have.outfit.length ? '' : 'Your first hat unlocks at grove level 3';
+    of.options[0].textContent = 'No hat';
+    const oc = $('oClothes'); oc.textContent = ''; oc.append(new Option('No clothes', ''));
+    for (const id of gv.haveClothes) oc.append(new Option(G.CLOTHES[id].name, id));
+    oc.value = gv.clothes[ps.value] || ''; oc.disabled = !gv.haveClothes.length; oc.title = gv.haveClothes.length ? '' : 'Your first clothes unlock at grove level 3';
     const tr = $('tree'); tr.textContent = ''; for (const id of gv.have.treehouse) tr.append(new Option(G.TREEHOUSES[id].name, id)); tr.value = gv.treehouse;
-    $('toFarm').textContent = S.hasFarm ? '🌳 See your grove in Bitty Farm' : '🌳 Get Bitty Farm to see your grove';
+    $('toFarm').textContent = S.hasFarm ? '🌳 See your grove in Bitty Farm too' : '🌳 Get Bitty Farm to see it on your taskbar too';
   }
   $('oPet').onchange = () => render();
   $('oFit').onchange = () => act('outfit', { pet: $('oPet').value, outfit: $('oFit').value });
+  $('oClothes').onchange = () => act('clothes', { pet: $('oPet').value, clothes: $('oClothes').value });
   $('tree').onchange = () => act('treehouse', $('tree').value);
   $('toFarm').onclick = () => act('open-farm');
 
@@ -285,6 +394,8 @@
   $('skip').onclick = () => act('skip');
   $('stop').onclick = () => act('stop');
   $('mini').onclick = () => act('mini', !S.mini);
+  $('full').onclick = () => act('fullscreen', !S.full);
+  document.addEventListener('keydown', e => { if (e.key === 'F11') { e.preventDefault(); act('fullscreen', !S.full); } else if (e.key === 'Escape' && S && S.full) act('fullscreen', false); });
   $('wide').onclick = () => { const on = !document.body.classList.contains('wide'); document.body.classList.toggle('wide', on); $('wide').setAttribute('aria-pressed', String(on)); window.bbfocus.act('wide', on); try { localStorage.setItem('bbf-wide', on ? '1' : ''); } catch { /* fine */ } };
   $('preset').onchange = () => act('preset', $('preset').value);
   $('editLay').onclick = () => { editing = !editing; $('layPanel').hidden = !editing; $('editLay').setAttribute('aria-expanded', String(editing)); $('editLay').textContent = editing ? 'Done' : 'Edit'; render(); };
@@ -300,6 +411,9 @@
     if (r && r.ok) say('Settings saved!', 2500);
   };
   window.addEventListener('beforeunload', flushNote);
+  // Language (13 of them, see i18n.js). Changing it reloads the window.
+  { const sel = $('lang'); for (const [code, name] of Object.entries(window.BBI18N.LANGS)) sel.append(new Option(name, code)); let cur = 'auto'; try { cur = localStorage.getItem('bbf-lang') || 'auto'; } catch { /* fine */ } sel.value = cur; sel.onchange = () => window.BBI18N.set(sel.value); }
+  window.BBI18N.start();
 
   window.bbfocus.onUpdate(s => {
     const wasSad = S && S.distractedNow;

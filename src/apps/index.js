@@ -39,6 +39,7 @@ const ACH = {
     { id: 'grove-30', icon: '🏡', name: 'Little village', desc: 'Grow your grove to level 30.' },
     { id: 'fish-first', icon: '🎣', name: 'First catch', desc: 'Catch your first fish on a break.' },
     { id: 'fish-15', icon: '📖', name: 'Keen angler', desc: 'Catch 15 different kinds of fish.' },
+    { id: 'gardener', icon: '🧺', name: 'Green thumb', desc: 'Pick 50 crops in your grove’s garden.' },
     { id: 'legend', icon: '🐉', name: 'The one that didn’t get away', desc: 'Catch a legendary fish.' }
   ],
   stream: [

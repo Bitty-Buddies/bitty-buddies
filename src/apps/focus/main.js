@@ -16,12 +16,15 @@ module.exports = function (k) {
       log: g.log.slice(-6).reverse(), outfits: g.outfits, treehouse: g.treehouse, bait: g.bait, album: g.album, rod: G.rodBonus(lv.level),
       have: { outfit: Object.keys(G.OUTFITS).filter(id => G.has(lv.level, 'outfit', id)), treehouse: Object.keys(G.TREEHOUSES).filter(id => G.has(lv.level, 'treehouse', id)),
         animal: Object.keys(G.ANIMALS).filter(id => G.has(lv.level, 'animal', id)).length, building: Object.keys(G.BUILDINGS).filter(id => G.has(lv.level, 'building', id)).length },
-      tip: G.tipFor() };
+      tip: G.tipFor(),
+      animals: Object.keys(G.ANIMALS).filter(id => G.has(lv.level, 'animal', id)), buildings: Object.keys(G.BUILDINGS).filter(id => G.has(lv.level, 'building', id)),
+      clothes: g.clothes, haveClothes: Object.keys(G.CLOTHES).filter(id => G.CLOTHES[id].level <= lv.level),
+      crops: Object.keys(G.CROPS).filter(id => G.CROPS[id].level <= lv.level), garden: g.garden, weather: G.has(lv.level, 'perk', 'weather') };
   }
   function focusState() {
     const f = focus(), d = FocusL.dayKey();
     return { ...f, today: f.days[d] || 0, streak: FocusL.streak(f), week: FocusL.week(f), month: monthDays(f), pets: pets(), packFiles: packFiles(), skins: skins(), distractedNow, justDone, mini: !!S().focusMini,
-      habitsToday: f.habits.map(h => ({ ...h, done: !!h.days[d], streak: FocusL.habitStreak(h) })), goalHit: !!f.goalDone[d], grove: groveView(), casting: cast ? { id: cast.id, bite: cast.bite } : null, hasFarm: k.hasApp('farm') };
+      habitsToday: f.habits.map(h => ({ ...h, done: !!h.days[d], streak: FocusL.habitStreak(h) })), goalHit: !!f.goalDone[d], grove: groveView(), casting: cast ? { id: cast.id, bite: cast.bite } : null, hasFarm: k.hasApp('farm'), full: !!(focusWin && !focusWin.isDestroyed() && focusWin.isFullScreen()) };
   }
   function monthDays(f) { const out = [], x = new Date(); x.setDate(x.getDate() - 27); for (let i = 0; i < 28; i++) { out.push({ d: FocusL.dayKey(x), min: f.days[FocusL.dayKey(x)] || 0 }); x.setDate(x.getDate() + 1); } return out; }
   // Growth for the grove in Bitty Farm. Each new level unlocks the next thing.
@@ -31,13 +34,13 @@ module.exports = function (k) {
     const lv = G.levelOf(g.growth).level;
     while (g.seen < lv) {
       g.seen++;
-      const it = G.itemAt(g.seen); if (!it) continue;
-      if (it.kind === 'chest') earn(25);
-      const name = G.nameOf(it);
-      g.log.push({ level: g.seen, kind: G.KIND[it.kind], name, at: Date.now() }); g.log = g.log.slice(-30);
-      activity(`Your grove reached level ${g.seen}: ${name}`);
-      notify(`🌳 Your grove grew to level ${g.seen}!`, it.kind === 'chest' ? 'A bonus chest: 25 Buddy Bucks.' : `${G.KIND[it.kind]}: ${name}. See it in Bitty Farm’s grove.`, () => openFocus());
-      if (!justDone) justDone = `🌳 Grove level ${g.seen}! ${name}`;
+      const items = G.itemsAt(g.seen); if (!items.length) continue;
+      for (const it of items) { if (it.kind === 'chest') earn(25); g.log.push({ level: g.seen, kind: G.KIND[it.kind], name: G.nameOf(it), at: Date.now() }); }
+      g.log = g.log.slice(-30);
+      const names = items.map(G.nameOf).join(', ');
+      activity(`Your grove reached level ${g.seen}: ${names}`);
+      notify(`🌳 Your grove grew to level ${g.seen}!`, items[0].kind === 'chest' ? 'A bonus chest: 25 Buddy Bucks.' : `New: ${names}.`, () => openFocus());
+      if (!justDone) justDone = `🌳 Grove level ${g.seen}! ${names}`;
     }
     g.level = lv;
     if (lv >= 10) ach('focus', 'grove-10');
@@ -57,6 +60,7 @@ module.exports = function (k) {
     f.days[d] = (f.days[d] || 0) + minutes; f.minutes += minutes; f.xp += minutes + (clean ? 10 : 0);
     if (f.cleanToday.day !== d) f.cleanToday = { day: d, n: 0 };
     grow(minutes * G.EARN.minute + (clean ? G.EARN.clean : 0), 'focus');
+    { const gd = grove().garden; for (const p of gd.plots) if (p) p.grown += minutes; }       // the garden grows while you focus
     goalCheck();
   }
   function schedule() {
@@ -135,6 +139,7 @@ module.exports = function (k) {
     focusWin.loadURL(k.url('focus.html'));
     focusWin.once('ready-to-show', () => focusWin.show());
     focusWin.on('closed', () => { focusWin = null; });
+    focusWin.on('enter-full-screen', () => pushFocus()); focusWin.on('leave-full-screen', () => pushFocus());
     S().appsUsed = { ...(S().appsUsed || {}), focus: Date.now() }; save(); pushHub();
   }
   k.handle('focus:state', () => focusState());
@@ -179,6 +184,23 @@ module.exports = function (k) {
     else if (what === 'goal') { f.goalMin = value; S().focus = FocusL.normalise(f); goalCheck(); save(); }
     // ----- grove -----
     else if (what === 'outfit' && value) { const g = grove(); if (!value.outfit) delete g.outfits[value.pet]; else if (G.has(g.level, 'outfit', value.outfit) && pets().some(p => p.id === value.pet)) g.outfits[value.pet] = value.outfit; save(); }
+    // ----- the garden: plant, and pick what's ripe -----
+    else if (what === 'garden-plant' && value) {
+      const g = grove(), c = G.CROPS[value.crop]; if (!c || c.level > g.level) return { error: 'That crop isn’t unlocked yet.', state: focusState() };
+      const idx = value.i === 'all' ? g.garden.plots.map((p, i) => (p ? -1 : i)).filter(i => i >= 0) : [Number(value.i)];
+      for (const i of idx) if (i >= 0 && i < g.garden.plots.length && !g.garden.plots[i]) g.garden.plots[i] = { crop: value.crop, grown: 0 };
+      save();
+    }
+    else if (what === 'garden-pick') {
+      const g = grove(); let n = 0, gr = 0, bucksN = 0;
+      const idx = value === 'all' ? g.garden.plots.map((_, i) => i) : [Number(value)];
+      for (const i of idx) { const p = g.garden.plots[i]; if (!p || p.grown < G.CROPS[p.crop].min) continue; g.garden.basket[p.crop] = (g.garden.basket[p.crop] || 0) + 1; gr += G.cropGrowth(p.crop); bucksN += G.cropBucks(p.crop); g.garden.plots[i] = null; n++; }
+      if (n) { g.garden.picked += n; earn(bucksN); grow(gr, 'garden'); justDone = `🧺 Picked ${n}! +${gr} growth, +${bucksN} Buddy Bucks`; if (g.garden.picked >= 50) ach('focus', 'gardener'); }
+      save();
+    }
+    else if (what === 'clothes' && value) { const g = grove(); if (!value.clothes) delete g.clothes[value.pet]; else if (G.CLOTHES[value.clothes] && G.CLOTHES[value.clothes].level <= g.level && pets().some(p => p.id === value.pet)) g.clothes[value.pet] = value.clothes; save(); }
+    else if (what === 'reload') { if (focusWin && !focusWin.isDestroyed()) setTimeout(() => focusWin.webContents.reload(), 50); return { ok: true }; }
+    else if (what === 'fullscreen') { if (focusWin && !focusWin.isDestroyed()) focusWin.setFullScreen(!!value); }
     else if (what === 'open-farm') { if (!k.hasApp('farm')) return { error: 'Download Bitty Farm from the Bitty Hub store to see your grove.', state: focusState() }; k.openApp('farm'); }
     else if (what === 'treehouse') { const g = grove(); if (G.has(g.level, 'treehouse', value)) g.treehouse = value; save(); }
     // ----- fishing (on breaks, with bait from focus sessions and habits) -----

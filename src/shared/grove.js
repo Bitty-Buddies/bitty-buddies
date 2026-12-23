@@ -72,9 +72,9 @@
     ['animal', 'owl'], ['building', 'observatory'], ['animal', 'panda'], ['outfit', 'halo'], ['animal', 'unicorn']
   ].map(([kind, id], i) => ({ level: i + 2, kind, id }));
   const CAT = { animal: ANIMALS, building: BUILDINGS, treehouse: TREEHOUSES, outfit: OUTFITS, rod: RODS, perk: PERKS };
-  const KIND = { animal: 'New animal', building: 'New building', treehouse: 'Treehouse look', outfit: 'Outfit', rod: 'Fishing rod', perk: 'Perk', chest: 'Bonus chest' };
+  const KIND = { clothes: 'Clothes', crop: 'New crop', plot: 'Garden plot', animal: 'New animal', building: 'New building', treehouse: 'Treehouse look', outfit: 'Outfit', rod: 'Fishing rod', perk: 'Perk', chest: 'Bonus chest' };
   const itemAt = level => TRACK.find(t => t.level === level) || (level > 1 ? { level, kind: 'chest', id: 'chest' } : null);
-  const nameOf = t => (t.kind === 'chest' ? 'Bonus chest: 25 Buddy Bucks' : (CAT[t.kind][t.id] || {}).name || t.id);
+  const nameOf = t => (t.kind === 'chest' ? 'Bonus chest: 25 Buddy Bucks' : t.kind === 'clothes' ? CLOTHES[t.id].name : t.kind === 'crop' ? CROPS[t.id].name : t.kind === 'plot' ? 'Another garden plot' : (CAT[t.kind][t.id] || {}).name || t.id);
   const unlocked = level => TRACK.filter(t => t.level <= level);
   const has = (level, kind, id) => (kind === 'treehouse' && id === 'oak') || TRACK.some(t => t.level <= level && t.kind === kind && t.id === id);
 
@@ -264,6 +264,113 @@
     if (d.glow) { c.fillStyle = 'rgba(255,255,220,.35)'; c.fillRect(x + 2 * s, y + 3 * s, 10 * s, 8 * s); }
   }
 
+
+  // ---------- clothes (a second outfit slot, alongside hats) ----------
+  // Each unlocks at its own level, alongside whatever TRACK unlocks then. They follow the buddy's shape:
+  // "front" clothes recolour the buddy's own pixels in a band of its body; "back" ones are drawn behind it.
+  const CLOTHES = {
+    scarf: { name: 'Cosy scarf', level: 3, band: [0.42, 0.52], cols: ['#E0453A', '#FFFFFF'], stripe: 'v' },
+    overalls: { name: 'Overalls', level: 6, band: [0.55, 0.9], cols: ['#3C74E0', '#2A56A8'] },
+    bowtie: { name: 'Bow tie', level: 9, bow: '#E0453A' },
+    cape: { name: 'Hero cape', level: 12, back: '#D9453A' },
+    sweater: { name: 'Stripy jumper', level: 15, band: [0.45, 0.82], cols: ['#6FCF4A', '#F4E6D0'], stripe: 'h' },
+    raincoat: { name: 'Raincoat', level: 18, band: [0.42, 0.85], cols: ['#F2C14E', '#D9A92A'] },
+    tutu: { name: 'Tutu', level: 21, band: [0.6, 0.78], cols: ['#F4A6C8', '#FFD1E3'], flare: 2 },
+    backpack: { name: 'Backpack', level: 24, pack: '#8C5A30' },
+    hoodie: { name: 'Hoodie', level: 27, band: [0.38, 0.84], cols: ['#6E5A9A', '#56467A'] },
+    apron: { name: 'Gardening apron', level: 30, band: [0.5, 0.88], cols: ['#4FA83A', '#3C8A2C'], half: true },
+    dress: { name: 'Summer dress', level: 33, band: [0.5, 0.92], cols: ['#66C2FF', '#FFFFFF'], stripe: 'd', flare: 1 },
+    wings: { name: 'Fairy wings', level: 36, wings: '#BFE6FB' },
+    suit: { name: 'Smart suit', level: 39, band: [0.45, 0.88], cols: ['#2E345C', '#FFFFFF'], shirt: true },
+    sailor: { name: 'Sailor top', level: 42, band: [0.45, 0.78], cols: ['#FFFFFF', '#3C74E0'], stripe: 'h' },
+    robe: { name: 'Wizard robe', level: 45, band: [0.42, 0.96], cols: ['#3B2F6B', '#F2C14E'], stars: true, flare: 1 },
+    armour: { name: 'Knight armour', level: 48, band: [0.42, 0.86], cols: ['#B0B4BA', '#8A8F96'] },
+    jumper: { name: 'Festive jumper', level: 51, band: [0.45, 0.84], cols: ['#B32F26', '#FFFFFF'], stars: true },
+    ballgown: { name: 'Ball gown', level: 54, band: [0.5, 0.98], cols: ['#C792EA', '#E2C8F7'], flare: 2 },
+    starcape: { name: 'Starry cape', level: 57, back: '#2E345C', stars: true },
+    royal: { name: 'Royal robe', level: 60, band: [0.42, 0.96], cols: ['#B32F26', '#F2C14E'], trim: '#FFFFFF', flare: 1 }
+  };
+  // ---------- the garden in your grove (no-stress farming in Bitty Focus) ----------
+  // Crops grow while you focus (one step a focused minute) and never wilt. Picking them earns growth and a few Buddy Bucks.
+  const CROPS = {
+    carrot: { name: 'Carrot', min: 10, level: 1, leaf: '#4FA83A', col: '#F28C28' },
+    lettuce: { name: 'Lettuce', min: 15, level: 2, leaf: '#6FCF4A', col: '#9BE07A' },
+    tomato: { name: 'Tomato', min: 20, level: 4, leaf: '#3C8A2C', col: '#E0453A' },
+    berries: { name: 'Strawberries', min: 25, level: 7, leaf: '#3C8A2C', col: '#FF6B8B' },
+    sunflower: { name: 'Sunflower', min: 30, level: 10, leaf: '#4FA83A', col: '#F2C14E', tall: true },
+    corn: { name: 'Corn', min: 35, level: 13, leaf: '#6FCF4A', col: '#F7D44A', tall: true },
+    pumpkin: { name: 'Pumpkin', min: 45, level: 16, leaf: '#3C8A2C', col: '#E8892B', big: true },
+    melon: { name: 'Melon', min: 60, level: 20, leaf: '#3C8A2C', col: '#6DAE5A', big: true },
+    lavender: { name: 'Lavender', min: 40, level: 24, leaf: '#5E8A4A', col: '#C792EA', tall: true },
+    golden: { name: 'Golden apple', min: 90, level: 30, leaf: '#3C8A2C', col: '#F2C14E', tall: true, glow: true }
+  };
+  const cropGrowth = id => Math.max(3, Math.round(CROPS[id].min / 2.5));
+  const cropBucks = id => Math.max(1, Math.floor(CROPS[id].min / 10));
+  const plotsFor = level => Math.min(9, 3 + Math.floor(level / 5));
+  // Everything a level unlocks: the TRACK item, plus any clothes and crops for that level.
+  function itemsAt(level) {
+    const out = [];
+    const t = itemAt(level); if (t) out.push(t);
+    for (const [id, c] of Object.entries(CLOTHES)) if (c.level === level) out.push({ level, kind: 'clothes', id });
+    for (const [id, c] of Object.entries(CROPS)) if (c.level === level && level > 1) out.push({ level, kind: 'crop', id });
+    if (level > 1 && plotsFor(level) > plotsFor(level - 1)) out.push({ level, kind: 'plot', id: 'plot' });
+    return out;
+  }
+  // The rows of a buddy's pixel grid: where its pixels start and end on each row.
+  function bodyOf(grid) {
+    const rows = grid.map((r, y) => { let a = -1, b = -1; r.forEach((col, x) => { if (col) { if (a < 0) a = x; b = x; } }); return { y, a, b }; }).filter(r => r.a >= 0);
+    return { rows, top: rows.length ? rows[0].y : 0, bottom: rows.length ? rows[rows.length - 1].y : 0, w: (grid[0] || []).length };
+  }
+  // Clothes behind the buddy (capes, wings, backpacks). x, top = the buddy's top-left; s = scale.
+  function drawClothesBack(c, id, grid, x, top, s, flip) {
+    const k = CLOTHES[id]; if (!k || !(k.back || k.wings || k.pack)) return;
+    const b = bodyOf(grid), H = b.bottom - b.top + 1, R = (dx, dy, w, h, col) => { c.fillStyle = col; c.fillRect(x + (flip ? (b.w - dx - w) : dx) * s, top + dy * s, w * s, h * s); };
+    const mid = b.rows[Math.floor(b.rows.length * 0.5)] || { a: 0, b: b.w - 1 };
+    if (k.back) { const y0 = b.top + Math.round(H * 0.35), y1 = b.top + Math.round(H * 0.95); for (let y = y0; y <= y1; y++) { const ww = 2 + Math.round((y - y0) / Math.max(1, y1 - y0) * 3); R(Math.max(0, mid.a - ww + 1), y, ww, 1, k.back); } if (k.stars) { R(mid.a - 2, y0 + 3, 1, 1, '#FFF6C8'); R(mid.a - 3, y0 + 7, 1, 1, '#FFF6C8'); } }
+    if (k.wings) { const y0 = b.top + Math.round(H * 0.3); R(mid.a - 4, y0, 4, 3, k.wings); R(mid.a - 3, y0 + 3, 3, 2, k.wings); R(mid.a - 5, y0 - 1, 2, 2, 'rgba(255,255,255,.8)'); }
+    if (k.pack) { const y0 = b.top + Math.round(H * 0.4); R(mid.a - 3, y0, 3, 5, k.pack); R(mid.a - 3, y0 + 1, 3, 1, '#6E4524'); }
+  }
+  // Clothes on the buddy: recolour its own pixels in a band of its body, so they fit any shape.
+  function drawClothesFront(c, id, grid, x, top, s, flip) {
+    const k = CLOTHES[id]; if (!k) return;
+    const b = bodyOf(grid), H = b.bottom - b.top + 1;
+    const P = (gx, gy, col) => { c.fillStyle = col; c.fillRect(x + (flip ? (b.w - gx - 1) : gx) * s, top + gy * s, s, s); };
+    if (k.bow) { const r = b.rows[Math.floor(b.rows.length * 0.45)]; if (r) { const cx = Math.round((r.a + r.b) / 2); P(cx - 1, r.y, k.bow); P(cx + 1, r.y, k.bow); P(cx, r.y, '#7A1F1A'); } return; }
+    if (!k.band) return;
+    const y0 = b.top + Math.floor(H * k.band[0]), y1 = Math.min(b.bottom - (k.band[1] > 0.95 ? 0 : 1), b.top + Math.floor(H * k.band[1]));
+    for (let y = y0; y <= y1; y++) {
+      const row = grid[y] || [];
+      const r = b.rows.find(q => q.y === y); if (!r) continue;
+      const half = k.half ? Math.floor((r.a + r.b) / 2) : -1;
+      for (let gx = r.a; gx <= r.b; gx++) {
+        if (!row[gx]) continue;
+        if (k.half && gx < half) continue;
+        let col = k.cols[0];
+        if (k.stripe === 'h' && (y - y0) % 2) col = k.cols[1];
+        if (k.stripe === 'v' && gx % 2) col = k.cols[1];
+        if (k.stripe === 'd' && (gx + y) % 3 === 0) col = k.cols[1];
+        if (k.shirt && Math.abs(gx - (r.a + r.b) / 2) < 1) col = k.cols[1];
+        if (k.stars && (gx * 7 + y * 3) % 11 === 0) col = k.cols[1];
+        if (!k.stripe && !k.shirt && !k.stars && y === y1) col = k.cols[1];
+        if (k.trim && y === y0) col = k.trim;
+        P(gx, y, col);
+      }
+      if (k.flare && y > y0 + (y1 - y0) / 2) { const f = Math.min(k.flare, Math.ceil((y - y0) / 3)); for (let i = 1; i <= f; i++) { P(r.a - i, y, k.cols[0]); P(r.b + i, y, k.cols[0]); } }
+    }
+  }
+  function drawCrop(c, id, stage, x, y, t = 0) {
+    const k = CROPS[id]; if (!k) return;
+    const R = (dx, dy, w, h, col) => { c.fillStyle = col; c.fillRect(x + dx, y - dy - h, w, h); };
+    if (stage < 0.25) { R(3, 0, 1, 2, k.leaf); R(5, 0, 1, 1, k.leaf); return; }
+    if (stage < 0.6) { R(3, 0, 1, 4, k.leaf); R(2, 2, 1, 1, k.leaf); R(4, 3, 2, 1, k.leaf); return; }
+    if (stage < 1) { R(3, 0, 1, k.tall ? 7 : 5, k.leaf); R(1, 2, 2, 1, k.leaf); R(4, 3, 2, 1, k.leaf); R(3, k.tall ? 7 : 5, 2, 1, k.col); return; }
+    // ripe
+    if (k.tall) { R(3, 0, 1, 9, k.leaf); R(1, 3, 2, 1, k.leaf); R(4, 5, 2, 1, k.leaf); R(2, 9, 4, 3, k.col); if (id === 'sunflower') R(3, 10, 2, 1, '#6E4524'); }
+    else if (k.big) { R(3, 4, 1, 2, k.leaf); R(0, 0, 8, 4, k.col); R(1, 4, 6, 1, k.col); R(1, 1, 1, 2, 'rgba(0,0,0,.12)'); R(5, 1, 1, 2, 'rgba(0,0,0,.12)'); }
+    else { R(2, 2, 4, 3, k.leaf); R(1, 4, 2, 2, k.leaf); R(5, 4, 2, 2, k.leaf); R(2, 0, 4, 2, k.col); if (id === 'carrot') R(3, 0, 2, 3, k.col); }
+    if (k.glow && Math.floor(t / 400) % 2) { c.fillStyle = 'rgba(255,240,160,.35)'; c.fillRect(x - 1, y - 14, 10, 14); }
+  }
+
   // ---------- the save ----------
   function normalise(g) {
     const s = g && typeof g === 'object' ? g : {};
@@ -271,6 +378,15 @@
     s.level = levelOf(s.growth).level;
     s.seen = Math.max(1, Number(s.seen) || 1);                    // highest level we've announced
     s.outfits = s.outfits && typeof s.outfits === 'object' ? s.outfits : {};
+    s.clothes = s.clothes && typeof s.clothes === 'object' ? s.clothes : {};
+    for (const [k, v] of Object.entries(s.clothes)) if (!CLOTHES[v] || CLOTHES[v].level > s.level) delete s.clothes[k];
+    // The garden: plots of crops that grow while you focus.
+    const n = plotsFor(s.level);
+    s.garden = s.garden && typeof s.garden === 'object' ? s.garden : {};
+    s.garden.plots = (Array.isArray(s.garden.plots) ? s.garden.plots : []).slice(0, n).map(p => (p && CROPS[p.crop] ? { crop: p.crop, grown: Math.max(0, Number(p.grown) || 0) } : null));
+    while (s.garden.plots.length < n) s.garden.plots.push(null);
+    s.garden.basket = s.garden.basket && typeof s.garden.basket === 'object' ? s.garden.basket : {};
+    s.garden.picked = Math.max(0, Number(s.garden.picked) || 0);
     for (const [k, v] of Object.entries(s.outfits)) if (!OUTFITS[v] || !has(s.level, 'outfit', v)) delete s.outfits[k];
     if (!TREEHOUSES[s.treehouse] || !has(s.level, 'treehouse', s.treehouse)) s.treehouse = 'oak';
     s.bait = Math.max(0, Math.min(99, Math.floor(Number(s.bait) || 0)));
@@ -281,6 +397,6 @@
   }
   const rodBonus = level => Object.entries(RODS).filter(([id]) => has(level, 'rod', id)).reduce((a, [, r]) => Math.max(a, r.bonus), 0);
 
-  return { normalise, rodBonus, EARN, need, levelOf, ANIMALS, BUILDINGS, TREEHOUSES, OUTFITS, RODS, PERKS, TRACK, CAT, KIND, itemAt, nameOf, unlocked, has,
+  return { CLOTHES, CROPS, cropGrowth, cropBucks, plotsFor, itemsAt, bodyOf, drawClothesBack, drawClothesFront, drawCrop, normalise, rodBonus, EARN, need, levelOf, ANIMALS, BUILDINGS, TREEHOUSES, OUTFITS, RODS, PERKS, TRACK, CAT, KIND, itemAt, nameOf, unlocked, has,
     FISH, RARITY, fishable, rollFish, TIPS, tipFor, drawAnimal, drawBuilding, drawTreehouse, drawOutfit, headOf, drawFish };
 });
