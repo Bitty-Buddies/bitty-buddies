@@ -18,13 +18,19 @@
       const tr = list[i]; if (!tr) continue;
       if (/\{\d\}/.test(en)) {
         const order = [...en.matchAll(/\{(\d)\}/g)].map(m => Number(m[1]));
-        const rx = new RegExp('^' + en.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\\\{\d\\\}/g, '([\\s\\S]+?)') + '$');
-        patterns.push({ rx, order, tr });
+        const rx = new RegExp('^' + en.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\\\{\d\\\}/g, '([\\s\\S]*?)') + '$');
+        // Patterns with little fixed text ("{0} of {1}", "{0} min") only fill their holes with numbers or with text
+        // that is itself translated, so they can't chop up ordinary sentences.
+        const fixed = en.replace(/\{\d\}/g, '').replace(/[^A-Za-z]/g, '').length;
+        const strict = fixed < 6 ? (fixed < 4 ? 2 : 1) : 0;   // 2: numbers only; 1: numbers or Names Like This
+        patterns.push({ rx, order, tr, strict });
       } else table.set(en, tr);
     }
     patterns.sort((a, b) => b.rx.source.length - a.rx.source.length);
     return (cache[lang] = { table, patterns });
   }
+  const NUM = /^[\s\d.,:%+\-–\/·×]*\d[\s\d.,:%+\-–\/·×hm]*$/;
+  const NAME = /^[A-Z0-9][\w'’.-]*( [A-Z0-9][\w'’.-]*){0,3}$/;
   function t(s, lang = current) {
     lang = norm(lang);
     if (lang === 'en' || s == null) return s;
@@ -34,7 +40,13 @@
     if (table.has(trim)) return raw.replace(trim, table.get(trim));
     for (const p of patterns) {
       const m = p.rx.exec(trim); if (!m) continue;
-      const vals = {}; p.order.forEach((n, k) => { vals[n] = table.has(m[k + 1]) ? table.get(m[k + 1]) : t(m[k + 1], lang); });
+      const vals = {}; let ok = true;
+      p.order.forEach((n, k) => {
+        const v = m[k + 1], tv = table.has(v) ? table.get(v) : t(v, lang);
+        if (p.strict && tv === v && !NUM.test(v) && !(p.strict === 1 && NAME.test(v))) ok = false;
+        vals[n] = tv;
+      });
+      if (!ok) continue;
       return raw.replace(trim, p.tr.replace(/\{(\d)\}/g, (_, n) => vals[n] ?? ''));
     }
     return raw;
