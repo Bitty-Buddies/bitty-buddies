@@ -849,3 +849,9 @@ body.wiki .teaser-band { margin: 0 -24px 64px; border-radius: 14px; }
 /* fair play warning (terms) */
 .fair-play { margin-top: 14px; padding: 12px 16px; background: rgba(255,107,139,.12); border-left: 4px solid #FF6B8B; }
 .fair-play p { margin: 0 0 8px; } .fair-play p:last-child { margin: 0; }
+
+/* Language picker in the footer, and the note on the terms page when another language is picked. */
+.lang-pick { display: flex; align-items: center; gap: 8px; margin-top: 14px; font-size: 14px; }
+.lang-pick select { font: inherit; padding: 4px 8px; border-radius: 6px; border: 2px solid currentColor; background: transparent; color: inherit; }
+.lang-pick select option { color: #222; }
+.terms-lang-note { font-style: italic; opacity: .85; }

@@ -96,6 +96,49 @@
   footer();
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', footer);
 
+  // ---------- languages ----------
+  // The same language engine as the app (js/i18n.js). It follows your browser's language unless you pick one
+  // at the bottom of the page (remembered in this browser as bb-lang). Each page loads the words it needs.
+  // The terms stay in English, with a note saying so.
+  const WORDS = { home: 'home', packs: 'packs', account: 'account', book: 'book', members: 'book', terms: 'book' };
+  (() => {
+    const v = '202612240300';
+    const files = ['js/i18n.js', 'js/i18n-ach.js', 'i18n/common.js'];
+    if (WORDS[page]) files.push(`i18n/${WORDS[page]}.js`);
+    let i = 0;
+    const next = () => {
+      if (i >= files.length) return ready();
+      const s = document.createElement('script'); s.src = `${files[i++]}?v=${v}`; s.onload = next; s.onerror = next; document.head.appendChild(s);
+    };
+    const ready = () => {
+      const B = window.BBI18N; if (!B) return;
+      const go = () => {
+        const lang = B.start();
+        let saved = 'auto'; try { saved = localStorage.getItem('bb-lang') || 'auto'; } catch { /* private mode */ }
+        const spot = document.querySelector('#site-footer .foot-about');
+        if (spot && !spot.querySelector('.lang-pick')) {
+          const wrap = document.createElement('label'); wrap.className = 'lang-pick';
+          const cap = document.createElement('span'); cap.textContent = '🌐 ' + B.t('Language', lang);
+          const sel = document.createElement('select'); sel.setAttribute('data-no-translate', '');
+          sel.append(new Option(B.t('Same as my browser', lang), 'auto'));
+          for (const [code, name] of Object.entries(B.LANGS)) sel.append(new Option(name, code));
+          sel.value = saved;
+          sel.addEventListener('change', () => {
+            try { if (sel.value === 'auto') localStorage.removeItem('bb-lang'); else localStorage.setItem('bb-lang', sel.value); } catch { /* private mode */ }
+            const u = new URL(location.href); u.searchParams.delete('lang'); location.href = u.toString();
+          });
+          wrap.append(cap, sel); spot.append(wrap);
+        }
+        if (page === 'terms' && lang !== 'en') {
+          const h = document.querySelector('main h1, h1');
+          if (h && !document.querySelector('.terms-lang-note')) { const n = document.createElement('p'); n.className = 'terms-lang-note'; n.textContent = 'These terms are in English, and the English version is the one that applies.'; h.after(n); }
+        }
+      };
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go();
+    };
+    next();
+  })();
+
   // ---------- cookies and storage ----------
   // The site has no tracking or advertising cookies. Browser storage is only used to keep you
   // signed in (needed for accounts, so always allowed) and, if you say yes, to remember which
