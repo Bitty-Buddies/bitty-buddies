@@ -280,7 +280,7 @@
     S = s; $('pinBtn').setAttribute('aria-pressed', String(s.pinned !== false));
     await loadPacks([...new Set(['critters.js', 'builds.js', ...(s.packFiles || [])])]);
     addSkins(s); renderUI();
-    setInterval(draw, RM.matches ? 1000 : 66);
+    setInterval(draw, RM.matches ? 1000 : ({ high: 50, balanced: 66, low: 100, saver: 200 }[new URLSearchParams(location.search).get('gfx')] || 66));   // graphics level from Bitty Hub
     draw();
   });
 })();

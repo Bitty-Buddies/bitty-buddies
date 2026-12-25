@@ -425,6 +425,6 @@
     S = s;
     try { if (localStorage.getItem('bbf-wide')) { document.body.classList.add('wide'); $('wide').setAttribute('aria-pressed', 'true'); } } catch { /* fine */ }
     await loadPacks([...new Set(['critters.js', ...(s.packFiles || [])])]);
-    addSkins(s); render(); setInterval(tick, RM.matches ? 1000 : 120);
+    addSkins(s); render(); setInterval(tick, RM.matches ? 1000 : ({ high: 100, balanced: 120, low: 160, saver: 250 }[new URLSearchParams(location.search).get('gfx')] || 120));   // graphics level from Bitty Hub
   });
 })();

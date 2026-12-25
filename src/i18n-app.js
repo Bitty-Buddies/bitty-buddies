@@ -1,6 +1,12 @@
 // The app's own words (tray menu, right-click menu, pop-ups, notifications) in 12 more languages.
 // Order: es fr de it pt pl nl ru tr ja ko zh. See shared/i18n.js.
 require('./shared/i18n').add({
+  'High': ['Alto', 'Élevé', 'Hoch', 'Alta', 'Alto', 'Wysoka', 'Hoog', 'Высокая', 'Yüksek', '高', '높음', '高'],
+  'Balanced': ['Equilibrado', 'Équilibré', 'Ausgewogen', 'Bilanciata', 'Equilibrado', 'Zrównoważona', 'Gebalanceerd', 'Сбалансированная', 'Dengeli', 'バランス', '균형', '均衡'],
+  'Low': ['Bajo', 'Faible', 'Niedrig', 'Bassa', 'Baixo', 'Niska', 'Laag', 'Низкая', 'Düşük', '低', '낮음', '低'],
+  'Power saver': ['Ahorro de energía', 'Économie d’énergie', 'Energiesparen', 'Risparmio energetico', 'Economia de energia', 'Oszczędzanie energii', 'Energiebesparing', 'Энергосбережение', 'Güç tasarrufu', '省電力', '절전', '省电'],
+  '✨ Graphics set up for your PC': ['✨ Gráficos ajustados para tu PC', '✨ Graphismes réglés pour ton PC', '✨ Grafik für deinen PC eingerichtet', '✨ Grafica impostata per il tuo PC', '✨ Gráficos ajustados para seu PC', '✨ Grafika dopasowana do twojego komputera', '✨ Graphics ingesteld voor je pc', '✨ Графика настроена под ваш ПК', '✨ Grafik bilgisayarına göre ayarlandı', '✨ PCに合わせてグラフィックを設定しました', '✨ PC에 맞게 그래픽을 설정했어요', '✨ 已为你的电脑设置画质'],
+  'You can change it in Settings → Graphics.': ['Puedes cambiarlo en Ajustes → Gráficos.', 'Tu peux le changer dans Réglages → Graphismes.', 'Du kannst das unter Einstellungen → Grafik ändern.', 'Puoi cambiarla in Impostazioni → Grafica.', 'Você pode mudar em Configurações → Gráficos.', 'Możesz to zmienić w Ustawienia → Grafika.', 'Je kunt het wijzigen bij Instellingen → Graphics.', 'Изменить можно в «Настройки → Графика».', 'Ayarlar → Grafik’ten değiştirebilirsin.', '設定 → グラフィックで変更できます。', '설정 → 그래픽에서 바꿀 수 있어요.', '可以在“设置 → 画质”中更改。'],
   // ----- tray and right-click menus -----
   'Open Bitty Buddies…': ['Abrir Bitty Buddies…', 'Ouvrir Bitty Buddies…', 'Bitty Buddies öffnen…', 'Apri Bitty Buddies…', 'Abrir Bitty Buddies…', 'Otwórz Bitty Buddies…', 'Bitty Buddies openen…', 'Открыть Bitty Buddies…', 'Bitty Buddies’i aç…', 'Bitty Buddiesを開く…', 'Bitty Buddies 열기…', '打开 Bitty Buddies…'],
   'Open Bitty Hub…': ['Abrir Bitty Hub…', 'Ouvrir Bitty Hub…', 'Bitty Hub öffnen…', 'Apri Bitty Hub…', 'Abrir Bitty Hub…', 'Otwórz Bitty Hub…', 'Bitty Hub openen…', 'Открыть Bitty Hub…', 'Bitty Hub’ı aç…', 'Bitty Hubを開く…', 'Bitty Hub 열기…', '打开 Bitty Hub…'],

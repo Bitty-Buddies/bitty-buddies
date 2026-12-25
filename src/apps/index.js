@@ -130,7 +130,8 @@ module.exports = function setupApps(ctx) {
       ...ctx, S, notify, coreDir,
       skins: () => S().skins || [],
       ach: a => ach(id, a), achView: () => achView(id),
-      url: file => `${SCHEME}://${id}/${file}?lang=${encodeURIComponent(ctx.lang ? ctx.lang() : 'auto')}`,
+      url: file => `${SCHEME}://${id}/${file}?lang=${encodeURIComponent(ctx.lang ? ctx.lang() : 'auto')}&gfx=${ctx.gfx ? ctx.gfx() : 'balanced'}`,
+      graphics: () => (ctx.gfxData ? ctx.gfxData() : { tier: 'balanced' }),
       openApp: other => open(other), hasApp: other => !!installed()[other],
       handle: (name, fn) => { ipcMain.handle(name, fn); rec.handles.push(name); },
       every: (fn, ms) => { rec.timers.push(setInterval(fn, ms)); },
@@ -198,6 +199,7 @@ module.exports = function setupApps(ctx) {
       installed()[id] = { ver, at: new Date().toISOString() }; save();
       delete busy[id];
       if (!load(id)) throw new Error(`${NAMES[id]} downloaded but wouldn’t start. Try removing it and downloading it again.`);
+      if (ctx.gfxCheck) ctx.gfxCheck(id);                       // graphics auto-optimise for a new or updated app
       if (!quiet) { activity(`You added ${NAMES[id]} to your library`); notify(`✅ ${NAMES[id]} is ready`, 'Find it in your Bitty Hub library.', () => open(id)); }
       pushHub();
       return true;

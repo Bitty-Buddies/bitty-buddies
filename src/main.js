@@ -26,20 +26,66 @@ const T = s => i18n.t(s, langNow());
 }
 const trMenu = items => items.map(m => ({ ...m, ...(m.label ? { label: T(m.label) } : {}), ...(Array.isArray(m.submenu) ? { submenu: trMenu(m.submenu) } : {}) }));
 // Every page's address carries the language; changing it reloads the open windows (not the desktop overlays).
-const withLang = (q = {}) => ({ ...q, lang: langSetting() });
+const withLang = (q = {}) => ({ ...q, lang: langSetting(), gfx: gfxTier() });
 function setLang(l) {
   l = l === 'auto' ? 'auto' : i18n.norm(l);
   if (l === langSetting()) return;
   settings.lang = l; saveSettings();
+  reloadAll();
+  buildTrayMenu();
+}
+// Reload every page with the current language and graphics level (not the desktop overlays).
+function reloadAll() {
   for (const w of BrowserWindow.getAllWindows()) {
     try {
       const u = new URL(w.webContents.getURL());
       if (/renderer\/index\.html$/.test(u.pathname) || !/^(file|bitty-app):$/.test(u.protocol)) continue;
-      u.searchParams.set('lang', l); w.webContents.loadURL(u.toString());
+      if (u.searchParams.get('lang') === langSetting() && u.searchParams.get('gfx') === gfxTier()) continue;
+      u.searchParams.set('lang', langSetting()); u.searchParams.set('gfx', gfxTier()); w.webContents.loadURL(u.toString());
     } catch { /* skip */ }
   }
-  buildTrayMenu();
 }
+// ---------- graphics auto-optimise (see graphics.js) ----------
+const gfx = require('./graphics');
+let gfxSlow = null, gfxSlowT = null, onBattery = false;
+const gfxMode = () => (settings && gfx.TIERS[settings.gfx]) ? settings.gfx : 'auto';
+function gfxTier() {
+  if (gfxMode() !== 'auto') return gfxMode();
+  let t = settings && gfx.TIERS[settings.gfxTier] ? settings.gfxTier : 'balanced';
+  if (onBattery) t = gfx.down(t);
+  if (gfxSlow && gfx.ORDER.indexOf(gfxSlow) < gfx.ORDER.indexOf(t)) t = gfxSlow;
+  return t;
+}
+const gfxData = () => ({ tier: gfxTier(), ...gfx.TIERS[gfxTier()] });
+// Check the PC and pick a level. reason: 'first' (first start), 'update' (after a Bitty Hub update), 'app' (an app
+// was downloaded or updated) or 'manual' (Graphics set back to Auto).
+async function gfxOptimise(reason) {
+  const before = settings.gfxTier, shown = gfxTier();
+  const { tier, info } = await gfx.detect(app, screen);
+  Object.assign(settings, { gfxTier: tier, gfxInfo: info, gfxFor: app.getVersion(), gfxAt: new Date().toISOString() });
+  saveSettings();
+  if (gfxMode() === 'auto' && (reason === 'first' || tier !== before)) {
+    setTimeout(() => { try { new Notification({ title: '✨ Graphics set up for your PC', body: `${T(gfx.NAMES[tier])}. ${T('You can change it in Settings → Graphics.')}`, icon: path.join(__dirname, '..', 'assets', 'tray.png') }).show(); } catch { /* no notifications */ } }, reason === 'first' ? 9000 : 1500);
+  }
+  if (gfxTier() !== shown) applyGfx(true);
+  else pushCentre();
+}
+// Tell every window. Pages (Bitty Hub, the Control Centre, the apps) carry the level in their address, so they reload.
+function applyGfx(reloadPages) {
+  send('set-gfx', gfxData());
+  if (streamWin && !streamWin.isDestroyed()) streamWin.webContents.send('set-gfx', gfxData());
+  if (reloadPages) reloadAll();
+  pushCentre();
+}
+ipcMain.on('gfx-slow', e => {
+  if (fromStream(e)) return;                           // the OBS window is judged by the stream, not the desktop
+  // The desktop couldn't keep up (not while the PC is locked or idle). Drop one level for the next 30 minutes.
+  try { if (powerMonitor.getSystemIdleState(60) !== 'active') return; } catch { /* carry on */ }
+  if (gfxMode() !== 'auto' || gfxTier() === 'saver') return;
+  gfxSlow = gfx.down(gfxTier()); applyGfx(false);
+  clearTimeout(gfxSlowT); gfxSlowT = setTimeout(() => { gfxSlow = null; applyGfx(false); }, 30 * 60 * 1000);
+});
+
 const setupApps = require('./apps');                  // Bitty Farm, Bitty Focus and Bitty Stream (downloaded from the Hub's store)
 setupApps.registerScheme();
 let apps = null;   // Discord "Playing Bitty Buddies" (1.4.5)
@@ -247,6 +293,7 @@ function initData(key = homeKey()) {
     mischief: settings.mischief,
     gore: !!settings.gore,
     snow: snowOn(),
+    gfx: gfxData(),
     windowGrab: windows.supported()
   };
 }
@@ -726,6 +773,7 @@ function centreState() {
     achievements: achievements.view(settings.achievements || {}),
     hatList: hatsFor(null),
     settings: { screens: settings.screens === 'all' ? 'all' : 'home', homeScreen: homeKey(), screenList: screensForSettings(), discordPresence: settings.discordPresence !== false, adventPopup: settings.adventPopup !== false, mischief: !!settings.mischief, gore: !!settings.gore, goreShown: hasPack('outbreak'), snow: settings.snow || 'auto', hidden: !!settings.hidden,
+      gfx: gfxMode(), gfxTier: gfxTier(), gfxAuto: settings.gfxTier || 'balanced', gfxGpu: (settings.gfxInfo && settings.gfxInfo.gpu) || '', gfxBattery: onBattery,
       scale: settings.scale, sizes: SIZES, login: app.getLoginItemSettings({ args: ['--login'] }).openAtLogin, shareStats: !!settings.shareStats, buddyNews: settings.buddyNews !== false,
       reactions: settings.reactions !== false, reactShown: reactions.supported() },
     account: ACCOUNT_API ? (account ? { username: account.username || 'you', discordLinked: !!account.discordLinked } : { signedOut: true }) : null,
@@ -752,6 +800,10 @@ const SETTERS = {
   gore: v => { settings.gore = !!v; send('set-gore', settings.gore); },
   hidden: v => { settings.hidden = !!v; send('set-hidden', settings.hidden); },
   snow: v => { if (['auto', 'on', 'off'].includes(v)) { settings.snow = v; send('set-snow', snowOn()); } },
+  gfx: v => {
+    if (v === 'auto') { delete settings.gfx; gfxSlow = null; gfxOptimise('manual').catch(() => {}); applyGfx(true); }
+    else if (gfx.TIERS[v]) { settings.gfx = v; applyGfx(true); }
+  },
   scale: v => { if (SIZES.some(x => x[1] === v)) { settings.scale = v; send('set-scale', v); } },
   login: v => { app.setLoginItemSettings({ openAtLogin: !!v, args: ['--login'] }); },
   // Which screen is the buddies' home, and whether they use every screen.
@@ -1829,6 +1881,12 @@ async function blockWorkPc() {
 app.whenReady().then(async () => {
   if (await blockWorkPc()) return;
   loadSettings();
+  try { onBattery = powerMonitor.isOnBatteryPower(); } catch { /* desktop */ }
+  // Graphics auto-optimise: the first time Bitty Hub starts and after every update, before the buddies come out.
+  if (!settings.gfxFor) await gfxOptimise('first').catch(() => {});
+  else if (settings.gfxFor !== app.getVersion()) await gfxOptimise('update').catch(() => {});
+  powerMonitor.on('on-battery', () => { onBattery = true; applyGfx(false); });
+  powerMonitor.on('on-ac', () => { onBattery = false; applyGfx(false); });
   licence.load();
   loadAccount();
   if (await deviceGate()) return;
@@ -1840,7 +1898,7 @@ app.whenReady().then(async () => {
     BrowserWindow, ipcMain, screen, Notification, clipboard: require('electron').clipboard,
     settings: () => settings, save: saveSettings, earn: n => gained(bucks.add(wallet, n)), activity: logActivity, pushHub,
     pets: () => Object.values(ITEMS).filter(i => i.kind === 'pet' && itemUnlocked(i.id) && !i.pack.hidden).slice(0, 80).map(i => ({ id: i.id, name: wallet.names[i.id] || i.name })),
-    packFiles: unlockedPackFiles, packs: () => PACKS, windows, reactions, twitch, homeDisplay, lang: langSetting, setLang, iconPath: path.join(__dirname, '..', 'assets', 'tray.png')
+    packFiles: unlockedPackFiles, packs: () => PACKS, windows, reactions, twitch, homeDisplay, lang: langSetting, setLang, gfx: gfxTier, gfxData, gfxCheck: () => gfxOptimise('app').catch(() => {}), iconPath: path.join(__dirname, '..', 'assets', 'tray.png')
   });
   setTimeout(buildTrayMenu, 5000);   // the Apps menu lists the apps you've downloaded
   // Bitty Hub is the app's front door. Starting with Windows stays quiet: just the buddies and the tray.

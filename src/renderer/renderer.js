@@ -157,7 +157,11 @@
   }
 
   // ---------- particles ----------
+  // Graphics level (set by the app's auto-optimise): frames a second, how many particles, how much snow.
+  let GFX = { tier: 'balanced', fps: 40, fx: 1, snow: 1 };
+  const setGfx = g => { if (g && g.fps) GFX = { ...GFX, ...g }; };
   function puff(kind, x, y, extra = {}) {
+    if (particles.length > 150 + 450 * GFX.fx && kind !== 'blood' && kind !== 'gib') return;   // lighter levels keep fewer particles
     particles.push(Object.assign({ kind, x, y, vx: 0, vy: 0, g: 0, t: 0, life: 1 }, extra));
   }
   // Buddy Bucks: tell the app something worth a few Bucks happened (it applies the limits).
@@ -1562,6 +1566,7 @@
   const skinDef = sk => PX.withDefaults(BBSkin.makeItem(sk.name, sk.parts));
   api.on('init', async d => {
     scale = d.scale || 4;
+    setGfx(d.gfx);
     for (const sk of d.skins || []) if (BBSkin.valid(sk.parts)) REG[`skins/${sk.id}`] = skinDef(sk);
     if (d.stream) { document.documentElement.style.background = document.body.style.background = d.streamBg || '#00FF00'; document.title = 'Bitty Buddies stream window'; }
     mischief = d.mischief !== false;
@@ -1651,6 +1656,7 @@
   api.on('set-mischief', v => { mischief = !!v; });
   api.on('set-gore', v => { gore = !!v; if (!gore) { splats.length = 0; for (let i = particles.length - 1; i >= 0; i--) if (particles[i].kind === 'blood') particles.splice(i, 1); } });
   api.on('set-snow', setSnow);
+  api.on('set-gfx', setGfx);
   // Hats for everyone at once (null takes them all off).
   api.on('set-hats', hat => { for (const p of pets()) p.hat = hat && OUTFITS[hat] ? hat : null; report(); });
   // A Buck dropped: a little coin floats up from one of the buddies out on screen.
@@ -1811,8 +1817,8 @@
   function updateSnow(dt) {
     const cols = Math.ceil(W() / driftCol());
     if (drift.length !== cols) drift = new Float32Array(cols);
-    if (snowing && flakes.length < 140) {
-      const want = W() / 1400 * 22 * dt;        // about 22 flakes a second on a 1400px wide screen
+    if (snowing && flakes.length < 140 * GFX.snow) {
+      const want = W() / 1400 * 22 * GFX.snow * dt;        // about 22 flakes a second on a 1400px wide screen
       for (let n = want + Math.random(); n >= 1; n--) flakes.push({ x: rand(-20, W() + 20), y: -6, vy: rand(26, 52), sway: rand(0, 6), size: Math.random() < 0.2 ? 2 : 1 });
     }
     const builds = things.filter(t => t.isBuild && !['carried', 'fall'].includes(t.state) && t.y >= H() - 1);
@@ -1925,14 +1931,25 @@
     for (const r of rockets) { ctx.fillStyle = r.col; ctx.fillRect(Math.round(r.x), Math.round(r.y), px, px * 2); }
   }
 
-  // ---------- loop (~40fps) ----------
+  // ---------- loop (frames a second from the graphics level: 20 to 60) ----------
   let last = performance.now();
+  // If the desktop keeps missing its frames, tell the app once so it can drop a graphics level for a while.
+  let pace = { since: performance.now(), frames: 0, bad: 0, told: 0 };
+  function checkPace(now) {
+    pace.frames++;
+    if (now - pace.since < 15000) return;
+    const want = GFX.fps * (now - pace.since) / 1000;
+    pace.bad = pace.frames < want * 0.6 ? pace.bad + 1 : 0;
+    if (pace.bad >= 2 && now - pace.told > 30 * 60 * 1000 && api.slow) { pace.told = now; pace.bad = 0; api.slow(); }
+    pace.since = now; pace.frames = 0;
+  }
   function loop(now) {
     requestAnimationFrame(loop);
     const elapsed = now - last;
-    if (elapsed < 1000 / 40) return;
+    if (elapsed < 1000 / GFX.fps - 2) return;
     last = now;
-    if (!ready || hidden) return;
+    if (!ready || hidden) { pace.since = now; pace.frames = 0; return; }
+    checkPace(now);
     const dt = Math.min(0.05, elapsed / 1000);
     clock += dt;
     if (clock - mouse.t > 0.1) { mouse.vx *= 0.8; mouse.vy *= 0.8; }
@@ -1960,7 +1977,7 @@
 
     if (clock < partyUntil) {
       const colours = ['#FF4F7B', '#FFD84A', '#5DA0E0', '#58C24A', '#B67CF0', '#FF9A2E'];
-      for (let k = 0; k < 2; k++)
+      for (let k = 0; k < (GFX.fx >= 1 ? 2 : Math.random() < GFX.fx * 2 ? 1 : 0); k++)
         puff('confetti', rand(0, W()), -10, { vy: rand(90, 170), life: 8, col: pick(colours), size: rand(0.6, 1.1) * scale, seed: rand(0, 6) });
       if (Math.random() < dt * 2) {
         const dancers = things.filter(t => t.state === 'dance');

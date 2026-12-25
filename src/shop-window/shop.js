@@ -478,6 +478,7 @@
     c.append(el('p', 'cap', `Chat commands: ${st.commands.join(' ')}. One every 10 seconds. ${st.twitch && st.open ? live : 'Chat is read while the stream window is open.'}`));
     return c;
   }
+  const GFX_NAMES = { high: 'High', balanced: 'Balanced', low: 'Low', saver: 'Power saver' };
   function renderSettings() {
     const s = C().settings, box = $('settings'); box.textContent = '';
     box.append(
@@ -490,6 +491,9 @@
       group('Your screen', [
         sw('hidden', s.hidden, 'Hide everyone', 'Clear the screen without removing anyone'),
         pickRow('scale', 'Size', 'How big buddies are', s.sizes, s.scale),
+        pickRow('gfx', 'Graphics', s.gfx === 'auto'
+          ? (s.gfxBattery ? `Auto picked ${GFX_NAMES[s.gfxTier] || 'Balanced'} while on battery. It checks your PC again after every update` : `Auto picked ${GFX_NAMES[s.gfxTier] || 'Balanced'} for this PC. It checks again after every update`)
+          : 'Smoother animation and more effects, or lighter on older PCs and batteries', [['Auto (recommended)', 'auto'], ['High', 'high'], ['Balanced', 'balanced'], ['Low', 'low'], ['Power saver', 'saver']], s.gfx || 'auto'),
         (s.screenList || []).length > 1 ? pickRow('screens', 'Screens', 'Keep your buddies on one screen, or let them walk between all your screens', [['Home screen only', 'home'], ['All screens', 'all']], s.screens) : null,
         (s.screenList || []).length > 1 ? pickRow('homeScreen', 'Home screen', 'Where your buddies live and new ones arrive. Bitty Farm sits here too. "Main" is the screen Windows uses as its main display', s.screenList.map(x => [`${x.label} · ${x.size}`, x.key]), s.homeScreen) : null,
         sw('buddyNews', s.buddyNews, 'Buddy news', 'A note when a buddy becomes a better friend'),
