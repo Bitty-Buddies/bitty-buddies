@@ -40,6 +40,7 @@ jobs:
           gh release view "$TAG" --json isPrerelease -q .isPrerelease | grep -q true || { echo "$TAG isn't a test version"; exit 1; }
           echo "PREV=$(gh release view --json tagName -q .tagName 2>/dev/null || true)" >> "$GITHUB_ENV"
           gh release edit "$TAG" --prerelease=false --latest --title "Bitty Hub $TAG"
+          if git show "origin/main:release-notes/everyone-$TAG.md" > /tmp/everyone.md 2>/dev/null; then gh release edit "$TAG" --notes-file /tmp/everyone.md; fi
       - name: Post to Discord
         env:
           WEBHOOK: ${{ secrets.DISCORD_UPDATES_WEBHOOK }}
@@ -48,7 +49,9 @@ jobs:
           URL="https://bitty-buddies.github.io/"
           NOTES="Your app will update itself next time it checks. New here? Grab it from the link above."
           if [ -f "release-notes/$TAG.md" ]; then NOTES="$(tail -n +2 "release-notes/$TAG.md" | head -c 3800)"; fi
-          KIND=update; T="🆕 Bitty Hub $TAG is out!"
+          # A summary written for everyone (when lots of test versions go out at once) wins over the last test's notes.
+          if git show "origin/main:release-notes/everyone-$TAG.md" > /tmp/everyone.md 2>/dev/null; then NOTES="$(tail -n +2 /tmp/everyone.md | head -c 3800)"; T_EVERY="$(head -n 1 /tmp/everyone.md | sed 's/^#\s*//')"; fi
+          KIND=update; T="${T_EVERY:-🆕 Bitty Hub $TAG is out!}"
           jq -n --arg t "$T" --arg url "$URL" --arg notes "$NOTES" '{ title: $t, url: $url, description: $notes, color: 7126606 }' > embed.json
           # The version being published may be older than the posting script, so take it from main.
           git show origin/main:.github/scripts/discord-post.sh > /tmp/discord-post.sh
